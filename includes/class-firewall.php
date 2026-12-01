@@ -510,6 +510,8 @@ class Firewall {
 	 * @param string $prefix Präfix.
 	 * @param array  $out    Ziel.
 	 * @param int    $depth  Tiefe.
+	 *
+	 * @phpstan-impure Setzt $this->truncated, wenn Grenzen erreicht werden.
 	 */
 	private function flatten( $data, $prefix, array &$out, $depth = 0 ) {
 		if ( $depth > 64 || count( $out ) > 5000 ) {
