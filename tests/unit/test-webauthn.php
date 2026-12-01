@@ -59,7 +59,8 @@ class Authenticator {
 		if ( -7 === $alg ) {
 			$k = openssl_pkey_new( array( 'curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC ) );
 			$d = openssl_pkey_get_details( $k ); $this->priv = $k;
-			$this->cose = array( 1 => 2, 3 => -7, -1 => 1, -2 => new Bytes( $d['ec']['x'] ), -3 => new Bytes( $d['ec']['y'] ) );
+			// OpenSSL lässt führende Null-Bytes weg (~1/64 der Schlüssel) – COSE verlangt genau 32 Byte.
+			$this->cose = array( 1 => 2, 3 => -7, -1 => 1, -2 => new Bytes( str_pad( $d['ec']['x'], 32, "\0", STR_PAD_LEFT ) ), -3 => new Bytes( str_pad( $d['ec']['y'], 32, "\0", STR_PAD_LEFT ) ) );
 		} elseif ( -8 === $alg ) {
 			$kp = sodium_crypto_sign_keypair(); $this->priv = sodium_crypto_sign_secretkey( $kp );
 			$this->cose = array( 1 => 1, 3 => -8, -1 => 6, -2 => new Bytes( sodium_crypto_sign_publickey( $kp ) ) );
