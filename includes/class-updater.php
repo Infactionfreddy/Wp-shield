@@ -31,7 +31,7 @@ class Updater {
 	 * Mehrere Einträge erlauben eine Schlüsselrotation.
 	 */
 	const PUBLIC_KEYS = array(
-		'hA3cST+yMxGoMXz4Ca9cJQ9NndA3wH2LtvheyBJ3TC8=',
+		'kPsxPb0WprzrEBF+HUHWbGMVyAK8XoKn0GcNocLoAVk=',
 	);
 
 	/**
