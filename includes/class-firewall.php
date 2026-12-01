@@ -220,12 +220,15 @@ class Firewall {
 			array( 'SQLI-005', 'sqli', array( 'query', 'body', 'cookie' ), '/\b(?:load_file|extractvalue|updatexml|exp\s*\(\s*~|name_const|geometrycollection)\s*\(|\binto\s+(?:out|dump)file\b/i', 'SQL-Funktionen zur Datenausleitung' ),
 			array( 'SQLI-006', 'sqli', array( 'query', 'body', 'cookie' ), '/;\s*(?:drop|truncate|alter|create)\s+(?:table|database|user)\b|;\s*(?:delete\s+from|insert\s+into|update\s+\w+\s+set)\b/i', 'Gestapelte SQL-Anweisung' ),
 			array( 'SQLI-007', 'sqli', array( 'query', 'cookie' ), '/\border\s+by\s+\d+\s*(?:--|#|\/\*)|\/\*!\d{0,5}|[\'"]\s*(?:--\s|#|\/\*)\s*$/i', 'SQL-Kommentar-Terminierung' ),
-			array( 'SQLI-008', 'sqli', array( 'query', 'body', 'cookie' ), '/\(\s*select\b[\s\S]{0,300}?\bfrom\b|\b(?:group_)?concat(?:_ws)?\s*\(|\bchar\s*\(\s*\d+\s*(?:,\s*\d+\s*){2,}\)/i', 'Verschachteltes SELECT / CONCAT' ),
+			// Subselect nur mit echtem SQL-Merkmal (WHERE x=, LIMIT n, *, Funktionsaufruf, a_b, @@, 0x, /*):
+			// „(select size from the list)“ ist normales Englisch (Issue #5). CONCAT nur mit Komma-Argumenten.
+			array( 'SQLI-008', 'sqli', array( 'query', 'body', 'cookie' ), '/\(\s*select\b(?=[\s\S]{0,300}?\bfrom\b)[^)]{0,300}?(?:\bwhere\s+[\w.`]+\s*(?:[=<>!]|\blike\b|\bin\s*\(|\bis\b|\bbetween\b)|\blimit\s+\d|\/\*|@@|\b0x[0-9a-f]|\*|[a-z]\((?![a-z]\))|\b[a-z]\w*_\w|`)|\bgroup_concat\s*\(|\bconcat(?:_ws)?\s*\((?:[^(),]++|\([^()]*+\))*+,|\bchar\s*\(\s*\d+\s*(?:,\s*\d+\s*){2,}\)/i', 'Verschachteltes SELECT / CONCAT' ),
 
 			// Cross-Site-Scripting.
 			array( 'XSS-001', 'xss', array( 'query', 'body', 'path' ), '/<\s*\/?\s*script\b/i', 'Script-Tag' ),
 			array( 'XSS-002', 'xss', array( 'query', 'body', 'path' ), '/[\s\/"\']on[a-z]{3,}\s*=/i', 'Event-Handler in HTML-Tag', 'event_handler_in_tag' ),
-			array( 'XSS-003', 'xss', array( 'query', 'body' ), '/(?:java|vb)script\s*:|data\s*:\s*text\/html/i', 'JavaScript-/Data-URI' ),
+			// javascript: nur, wenn Code folgt (Aufruf, =, [, //, Anführungszeichen …) – nicht „javascript: kurs“.
+			array( 'XSS-003', 'xss', array( 'query', 'body' ), '/(?:java|vb)script\s*:\s*(?:[\w$]+\s*[(\[.=`]|[^\w\s])|data\s*:\s*text\/html/i', 'JavaScript-/Data-URI' ),
 			array( 'XSS-004', 'xss', array( 'query', 'body', 'path' ), '/<\s*(?:iframe|frame|object|embed|applet|base|meta|svg|math|form|isindex|template)\b/i', 'Gefährliches HTML-Element' ),
 			array( 'XSS-005', 'xss', array( 'query', 'body' ), '/\b(?:alert|prompt|confirm)\s*\(\s*(?:\d|[\'"`]|document|window)|\bdocument\s*\.\s*(?:cookie|domain|write)\b|\bwindow\s*\.\s*location\s*=|\bfromcharcode\s*\(/i', 'JavaScript-Payload' ),
 			array( 'XSS-006', 'xss', array( 'query' ), '/[\'"]\s*on[a-z]{3,}\s*=|[\'"]\s*(?:style|srcdoc|formaction)\s*=/i', 'Attribut-Ausbruch' ),

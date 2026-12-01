@@ -234,6 +234,8 @@ print('\n7) Firewall')
 reset_counters()
 anon = requests.Session(); anon.headers['User-Agent'] = 'Mozilla/5.0'
 check(anon.get(B + '/?s=Royals+Trikot').status_code == 200, 'Normale Suche erlaubt')
+check(anon.get(B + '/?s=Hoodie+(select+size+from+the+list)').status_code == 200, 'Suche mit „(select … from …)“ erlaubt (Issue #5)')
+check(anon.get(B + '/?s=javascript:+kurs+Trikot').status_code == 200, 'Suche „javascript: kurs“ erlaubt (Issue #5)')
 r = anon.get(B + '/?s=<script>alert(1)</script>')
 check(r.status_code == 403 and 'Firewall' in r.text, 'XSS blockiert (403 + Sperrseite)')
 check(anon.get(B + "/?p=1'+UNION+SELECT+user_pass+FROM+wp_users--").status_code == 403, 'SQL-Injection blockiert')

@@ -2,6 +2,14 @@
 
 Alle relevanten Änderungen an FG Shield. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [1.0.2] – 2026-12-01
+
+### Behoben
+- Firewall: Fehlalarme bei normalem Text in Suche, Bestellnotizen und Formularen (#5).
+  - SQLI-008 meldet ein geklammertes `SELECT … FROM` nur noch mit echtem SQL-Merkmal (`WHERE x=`, `LIMIT n`, `*`, Funktionsaufruf, `tabelle_name`, `@@`, `0x…`); „Hoodie (select size from the list)“ wird nicht mehr blockiert. `CONCAT(` nur noch mit Komma-Argumenten, `GROUP_CONCAT(` weiterhin immer.
+  - XSS-003 meldet `javascript:`/`vbscript:` nur noch, wenn Code folgt; „javascript: kurs Trikot“ wird nicht mehr blockiert.
+  - Fehlalarm- und Angriffskorpus der Unit-Tests um diese Fälle erweitert.
+
 ## [1.0.1] – 2026-12-01
 
 Sicherheitsupdate nach Vergleich mit bekannten Lücken vergleichbarer Plugins (Details: AUDIT.md).
