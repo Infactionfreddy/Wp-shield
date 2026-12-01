@@ -24,6 +24,8 @@ class Two_Factor {
 	const TRUST_COOKIE   = 'fgs_trust';
 	const PENDING_TTL    = 600;
 	const MAX_ATTEMPTS   = 5;
+	const MAX_USER_FAILS = 10;   // Fehlversuche pro Konto und Stunde (IP-unabhängig).
+	const USER_LOCK      = 3600; // Sperre der Code-Methoden in Sekunden.
 	const GRACE_DAYS     = 3;
 
 	const META_TOTP      = 'fgs_totp_secret';
@@ -81,6 +83,10 @@ class Two_Factor {
 			return;
 		}
 		add_action( 'set_logged_in_cookie', array( $this, 'capture_token' ), 10, 6 );
+		add_action( 'set_auth_cookie', array( $this, 'capture_token' ), 10, 6 );
+		add_action( 'wp_set_password', array( $this, 'password_changed' ), 10, 2 );
+		add_action( 'profile_update', array( $this, 'profile_password_changed' ), 10, 2 );
+		add_action( 'after_password_reset', array( $this, 'password_reset_done' ), 10, 1 );
 		add_action( 'wp_login', array( $this, 'intercept' ), 0, 2 );
 		add_filter( 'authenticate', array( $this, 'block_api_password' ), 30, 3 );
 		add_action( 'login_form_fgs_2fa', array( $this, 'login_page' ) );
@@ -128,7 +134,85 @@ class Two_Factor {
 	 * @param string $token      Session-Token.
 	 */
 	public function capture_token( $cookie, $expire, $expiration, $user_id, $scheme, $token = '' ) {
-		$this->last_token = $token;
+		if ( '' !== (string) $token ) {
+			$this->last_token = $token;
+		}
+	}
+
+	/**
+	 * Passwort geändert/zurückgesetzt: vertrauenswürdige Geräte widerrufen.
+	 *
+	 * @param string $password Neues Passwort.
+	 * @param int    $user_id  Benutzer.
+	 */
+	public function password_changed( $password, $user_id ) {
+		self::revoke_trusted( (int) $user_id );
+	}
+
+	/**
+	 * Passwortänderung über Profil/REST/wp_update_user (läuft über wp_insert_user, nicht wp_set_password).
+	 *
+	 * @param int      $user_id  Benutzer.
+	 * @param \WP_User $old_user Daten vor der Änderung.
+	 */
+	public function profile_password_changed( $user_id, $old_user ) {
+		$new = get_userdata( $user_id );
+		if ( $new && $old_user instanceof \WP_User && ! hash_equals( (string) $old_user->user_pass, (string) $new->user_pass ) ) {
+			self::revoke_trusted( (int) $user_id );
+		}
+	}
+
+	/**
+	 * Passwort über „Passwort vergessen“ zurückgesetzt.
+	 *
+	 * @param \WP_User $user Benutzer.
+	 */
+	public function password_reset_done( $user ) {
+		if ( $user instanceof \WP_User ) {
+			self::revoke_trusted( $user->ID );
+		}
+	}
+
+	/**
+	 * Sind die Code-Methoden (TOTP, E-Mail, Backup) für das Konto gesperrt?
+	 *
+	 * @param int $user_id Benutzer.
+	 * @return bool
+	 */
+	public static function codes_locked( $user_id ) {
+		return Blocklist::count( 'tfalock:' . (int) $user_id ) > 0;
+	}
+
+	/**
+	 * Fehlversuch pro Konto zählen; bei Überschreitung Code-Methoden sperren und Inhaber informieren.
+	 * Schützt vor verteiltem Durchprobieren von Codes über viele IPs (Angreifer kennt das Passwort).
+	 *
+	 * @param \WP_User $user Benutzer.
+	 */
+	private function register_user_failure( $user ) {
+		$fails = Blocklist::increment( 'tfafail:' . $user->ID, HOUR_IN_SECONDS );
+		if ( $fails < self::MAX_USER_FAILS || self::codes_locked( $user->ID ) ) {
+			return;
+		}
+		Blocklist::increment( 'tfalock:' . $user->ID, self::USER_LOCK );
+		Log::add(
+			'tfa_locked',
+			sprintf( 'Code-Eingabe für %s nach %d Fehlversuchen gesperrt (Passwort ist vermutlich bekannt)', $user->user_login, $fails ),
+			array( 'severity' => Log::CRITICAL, 'user_id' => $user->ID, 'username' => $user->user_login )
+		);
+		$site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		wp_mail(
+			$user->user_email,
+			sprintf( '[%s] Sicherheitswarnung: Ihr Passwort wird vermutlich missbraucht', $site ),
+			sprintf(
+				"Hallo %s,\n\nbei Ihrem Konto auf %s wurde das richtige Passwort eingegeben, danach aber %d-mal ein falscher Bestätigungscode.\nDas deutet darauf hin, dass Dritte Ihr Passwort kennen. Die Code-Eingabe ist für eine Stunde gesperrt; die Anmeldung mit Passkey funktioniert weiterhin.\n\nBitte ändern Sie umgehend Ihr Passwort: %s\n",
+				$user->display_name,
+				$site,
+				$fails,
+				wp_lostpassword_url()
+			)
+		);
+		do_action( 'fgs_2fa_account_locked', $user );
 	}
 
 	/* ---------------------------------------------------------------------
@@ -224,9 +308,17 @@ class Two_Factor {
 
 		$this->intercepting = true;
 
-		// Gerade erzeugte Sitzung vernichten und Cookies löschen.
-		if ( $this->last_token && class_exists( 'WP_Session_Tokens' ) ) {
-			\WP_Session_Tokens::get_instance( $user->ID )->destroy( $this->last_token );
+		// Gerade erzeugte Sitzung vernichten und Cookies löschen. Das bereits gesendete
+		// Login-Cookie ist damit serverseitig wertlos, auch wenn ein Client es auswertet.
+		if ( class_exists( 'WP_Session_Tokens' ) ) {
+			$sessions = \WP_Session_Tokens::get_instance( $user->ID );
+			if ( $this->last_token ) {
+				$sessions->destroy( $this->last_token );
+			} else {
+				// Fallback: Token unbekannt (z. B. durch fremdes Plugin verändert) → alle Sitzungen beenden.
+				$sessions->destroy_all();
+				Log::add( 'tfa_challenge', 'Sitzungs-Token nicht ermittelbar – alle Sitzungen beendet', array( 'severity' => Log::WARNING, 'user_id' => $user->ID ) );
+			}
 		}
 		wp_clear_auth_cookie();
 		wp_set_current_user( 0 );
@@ -472,6 +564,10 @@ class Two_Factor {
 						$method = 'passkey';
 						// Challenge ist verbraucht.
 						$data['challenge'] = '';
+					} elseif ( self::codes_locked( $user->ID ) ) {
+						$this->save_pending( $token, $data );
+						$this->render( $token, $data, $user, new \WP_Error( 'fgs_tfa_locked', 'Die Code-Eingabe ist für dieses Konto wegen zu vieler Fehlversuche vorübergehend gesperrt. Bitte mit Passkey bestätigen oder später erneut versuchen.' ), '' );
+						exit;
 					} else {
 						$code = isset( $_POST['fgs_code'] ) ? sanitize_text_field( wp_unslash( $_POST['fgs_code'] ) ) : '';
 						$ok   = $this->verify_code( $user->ID, $code, $data, $method );
@@ -486,6 +582,9 @@ class Two_Factor {
 					$data['attempts']++;
 					Log::add( 'tfa_failed', sprintf( 'Falscher zweiter Faktor (Versuch %d/%d)', $data['attempts'], self::MAX_ATTEMPTS ), array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login ) );
 					Login_Guard::instance()->register_failure( $user->user_login, '2fa' );
+					if ( 'passkey' !== $method ) {
+						$this->register_user_failure( $user );
+					}
 
 					if ( $data['attempts'] >= self::MAX_ATTEMPTS || Login_Guard::instance()->is_locked() ) {
 						$this->destroy_pending( $token );
@@ -634,7 +733,8 @@ class Two_Factor {
 			$secret = Crypto::decrypt( get_user_meta( $user_id, self::META_TOTP, true ) );
 			if ( $secret ) {
 				$step = Totp::verify( $secret, $digits, (int) get_user_meta( $user_id, self::META_TOTP_LAST, true ) );
-				if ( false !== $step ) {
+				// Atomar: derselbe Zeitschritt kann auch bei parallelen Anfragen nur einmal gelten.
+				if ( false !== $step && Blocklist::claim( 'totp:' . $user_id . ':' . $step, 5 * MINUTE_IN_SECONDS ) ) {
 					update_user_meta( $user_id, self::META_TOTP_LAST, $step );
 					$method = 'totp';
 					return true;
@@ -644,7 +744,7 @@ class Two_Factor {
 
 		if ( self::has_email( $user_id ) && ! empty( $data['email_hash'] ) && time() <= (int) $data['email_exp'] ) {
 			$hash = hash_hmac( 'sha256', $digits, wp_salt( 'auth' ) . $data['created'] );
-			if ( hash_equals( $data['email_hash'], $hash ) ) {
+			if ( hash_equals( $data['email_hash'], $hash ) && Blocklist::claim( 'eotp:' . $data['email_hash'], 15 * MINUTE_IN_SECONDS ) ) {
 				$data['email_hash'] = '';
 				$method             = 'email';
 				return true;
@@ -724,6 +824,7 @@ class Two_Factor {
 			$this->set_trusted_device( $user->ID );
 		}
 		Blocklist::reset( 'lf:' . IP::get() );
+		Blocklist::reset( 'tfafail:' . $user->ID );
 		Log::add( 'tfa_success', 'Zweiter Faktor bestätigt: ' . $method, array( 'user_id' => $user->ID, 'username' => $user->user_login ) );
 		if ( 'backup' === $method ) {
 			Log::add( 'backup_code_used', sprintf( 'Backup-Code verwendet (%d übrig)', self::backup_count( $user->ID ) ), array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login ) );
@@ -910,7 +1011,7 @@ class Two_Factor {
 				$found = $i;
 			}
 		}
-		if ( null === $found ) {
+		if ( null === $found || ! Blocklist::claim( 'bkp:' . $user_id . ':' . $needle, YEAR_IN_SECONDS ) ) {
 			return false;
 		}
 		unset( $hashes[ $found ] );

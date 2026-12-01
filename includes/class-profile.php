@@ -326,20 +326,67 @@ class Profile {
 	}
 
 	/**
-	 * E-Mail-OTP an/aus.
+	 * E-Mail-OTP an/aus. Aktivierung erst nach Bestätigung eines zugeschickten Codes
+	 * (stellt sicher, dass die Adresse erreichbar ist und dem Kontoinhaber gehört).
 	 */
 	public function ajax_email_toggle() {
 		$enable = ! empty( $_POST['enable'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
-		$user   = self::guard( $enable, true );
-		if ( $enable ) {
-			update_user_meta( $user->ID, Two_Factor::META_EMAIL, 1 );
-			delete_user_meta( $user->ID, Two_Factor::META_GRACE );
-			Log::add( 'tfa_enabled', 'E-Mail-Code aktiviert', array( 'user_id' => $user->ID ) );
-		} else {
+		$code   = isset( $_POST['code'] ) ? preg_replace( '/\D/', '', sanitize_text_field( wp_unslash( $_POST['code'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+
+		if ( ! $enable ) {
+			$user = self::guard( false, true );
 			delete_user_meta( $user->ID, Two_Factor::META_EMAIL );
 			Log::add( 'tfa_disabled', 'E-Mail-Code deaktiviert', array( 'severity' => Log::WARNING, 'user_id' => $user->ID ) );
+			wp_send_json_success( array( 'reload' => true ) );
 		}
-		$codes = ( $enable && ! Two_Factor::backup_count( $user->ID ) ) ? Two_Factor::generate_backup_codes( $user->ID ) : array();
+
+		$key = 'fgs_email_verify_' . get_current_user_id();
+		if ( '' === $code ) {
+			// Schritt 1: Passwort prüfen, Bestätigungscode senden.
+			$user    = self::guard( true, true );
+			$pending = get_transient( $key );
+			if ( is_array( $pending ) && time() - (int) $pending['sent'] < 30 ) {
+				wp_send_json_error( array( 'message' => 'Bitte 30 Sekunden warten, bevor ein neuer Code angefordert wird.' ), 429 );
+			}
+			$plain = str_pad( (string) random_int( 0, 999999 ), 6, '0', STR_PAD_LEFT );
+			set_transient(
+				$key,
+				array(
+					'hash'  => hash_hmac( 'sha256', $plain, wp_salt( 'auth' ) . '|email-verify|' . $user->ID ),
+					'sent'  => time(),
+					'tries' => 0,
+				),
+				10 * MINUTE_IN_SECONDS
+			);
+			$site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+			$sent = wp_mail( $user->user_email, sprintf( '[%s] Bestätigungscode: %s', $site, $plain ), sprintf( "Hallo %s,\n\nIhr Code zum Aktivieren der Anmeldung per E-Mail-Code lautet: %s\n\nEr ist 10 Minuten gültig. Wenn Sie das nicht angefordert haben, ändern Sie bitte Ihr Passwort.", $user->display_name, $plain ) );
+			if ( ! $sent ) {
+				delete_transient( $key );
+				wp_send_json_error( array( 'message' => 'Die E-Mail konnte nicht gesendet werden. Bitte Mailversand prüfen (Werkzeuge → Testmail).' ), 500 );
+			}
+			wp_send_json_success( array( 'need_code' => true, 'message' => 'Bestätigungscode wurde an ' . $user->user_email . ' gesendet.' ) );
+		}
+
+		// Schritt 2: Code prüfen.
+		$user    = self::guard( true, false );
+		$pending = get_transient( $key );
+		if ( ! is_array( $pending ) ) {
+			wp_send_json_error( array( 'message' => 'Code abgelaufen. Bitte neu anfordern.' ), 400 );
+		}
+		$pending['tries']++;
+		if ( $pending['tries'] > 5 ) {
+			delete_transient( $key );
+			wp_send_json_error( array( 'message' => 'Zu viele falsche Eingaben. Bitte neu anfordern.' ), 429 );
+		}
+		if ( ! hash_equals( $pending['hash'], hash_hmac( 'sha256', $code, wp_salt( 'auth' ) . '|email-verify|' . $user->ID ) ) ) {
+			set_transient( $key, $pending, 10 * MINUTE_IN_SECONDS );
+			wp_send_json_error( array( 'message' => 'Der Code ist falsch.', 'need_code' => true ), 400 );
+		}
+		delete_transient( $key );
+		update_user_meta( $user->ID, Two_Factor::META_EMAIL, 1 );
+		delete_user_meta( $user->ID, Two_Factor::META_GRACE );
+		Log::add( 'tfa_enabled', 'E-Mail-Code aktiviert (Adresse bestätigt)', array( 'user_id' => $user->ID ) );
+		$codes = Two_Factor::backup_count( $user->ID ) ? array() : Two_Factor::generate_backup_codes( $user->ID );
 		wp_send_json_success( array( 'codes' => $codes, 'reload' => empty( $codes ) ) );
 	}
 

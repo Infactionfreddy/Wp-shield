@@ -29,9 +29,22 @@ class Firewall {
 	private $inspected = false;
 
 	/**
-	 * Max. Länge pro geprüftem Wert.
+	 * Lange Werte werden vollständig in überlappenden Blöcken geprüft (keine Umgehung durch Polsterung).
 	 */
-	const MAX_VALUE_LENGTH = 16384;
+	const CHUNK   = 65536;
+	const OVERLAP = 4096;
+
+	/**
+	 * Maximale Body-Größe für die Prüfung von JSON/Rohdaten (8 MB).
+	 */
+	const MAX_BODY = 8388608;
+
+	/**
+	 * Wurden beim Zerlegen Grenzen erreicht?
+	 *
+	 * @var bool
+	 */
+	private $truncated = false;
 
 	/**
 	 * Singleton.
@@ -200,7 +213,7 @@ class Firewall {
 	public static function rules() {
 		$rules = array(
 			// SQL-Injection.
-			array( 'SQLI-001', 'sqli', array( 'query', 'body', 'cookie' ), '/\bunion(?:\s+|\/\*.*?\*\/|\+)+(?:all(?:\s+|\/\*.*?\*\/|\+)+|distinct(?:\s+|\/\*.*?\*\/)+)?select\b/i', 'UNION SELECT' ),
+			array( 'SQLI-001', 'sqli', array( 'query', 'body', 'cookie' ), '/\bunion(?:\s|\/\*.*?\*\/|\+)+(?:all(?:\s|\/\*.*?\*\/|\+)+|distinct(?:\s|\/\*.*?\*\/)+)?select\b/i', 'UNION SELECT' ),
 			array( 'SQLI-002', 'sqli', array( 'query', 'body', 'cookie' ), '/[\'"`)]\s*\)*\s*(?:\bor\b|\band\b|\bxor\b|\|\||&&)\s*\(*\s*(?:\d+|[\'"][^\'"]{0,30}[\'"]|[a-z_]+\s*\(.{0,60}?\)+)\s*(?:=|<>|!=|<=?|>=?|\blike\b)\s*[\'"(]?\s*\w|[\'"]\s*(?:or|and)\s+(?:true|false|not\s+\d)\b/i', 'Boolesche Injektion (OR/AND)' ),
 			array( 'SQLI-003', 'sqli', array( 'query', 'body', 'cookie' ), '/\b(?:sleep|benchmark|pg_sleep)\s*\(\s*\d|\bwaitfor\s+delay\s+[\'"]/i', 'Zeitbasierte Injektion' ),
 			array( 'SQLI-004', 'sqli', array( 'query', 'body', 'cookie' ), '/\binformation_schema\b|\bmysql\.user\b|\bsys\.(?:user|schema)|@@(?:version|datadir|hostname)\b/i', 'Zugriff auf Systemtabellen' ),
@@ -211,14 +224,14 @@ class Firewall {
 
 			// Cross-Site-Scripting.
 			array( 'XSS-001', 'xss', array( 'query', 'body', 'path' ), '/<\s*\/?\s*script\b/i', 'Script-Tag' ),
-			array( 'XSS-002', 'xss', array( 'query', 'body', 'path' ), '/<[a-z][^>]*?[\s\/"\']on[a-z]{3,}\s*=/i', 'Event-Handler in HTML-Tag' ),
+			array( 'XSS-002', 'xss', array( 'query', 'body', 'path' ), '/[\s\/"\']on[a-z]{3,}\s*=/i', 'Event-Handler in HTML-Tag', 'event_handler_in_tag' ),
 			array( 'XSS-003', 'xss', array( 'query', 'body' ), '/(?:java|vb)script\s*:|data\s*:\s*text\/html/i', 'JavaScript-/Data-URI' ),
 			array( 'XSS-004', 'xss', array( 'query', 'body', 'path' ), '/<\s*(?:iframe|frame|object|embed|applet|base|meta|svg|math|form|isindex|template)\b/i', 'Gefährliches HTML-Element' ),
 			array( 'XSS-005', 'xss', array( 'query', 'body' ), '/\b(?:alert|prompt|confirm)\s*\(\s*(?:\d|[\'"`]|document|window)|\bdocument\s*\.\s*(?:cookie|domain|write)\b|\bwindow\s*\.\s*location\s*=|\bfromcharcode\s*\(/i', 'JavaScript-Payload' ),
 			array( 'XSS-006', 'xss', array( 'query' ), '/[\'"]\s*on[a-z]{3,}\s*=|[\'"]\s*(?:style|srcdoc|formaction)\s*=/i', 'Attribut-Ausbruch' ),
 
 			// Local/Remote File Inclusion, Path Traversal.
-			array( 'LFI-001', 'lfi', array( 'query', 'body', 'cookie', 'path' ), '/(?:\.\.[\/\\\\]){2,}|(?:^|[\/\\\\=])\.\.[\/\\\\](?:etc|proc|var|usr|windows|boot|wp-config|wp-admin|wp-includes)\b/i', 'Verzeichnis-Traversal' ),
+			array( 'LFI-001', 'lfi', array( 'query', 'body', 'cookie', 'path', 'files' ), '/(?:\.\.[\/\\\\]){2,}|(?:^|[\/\\\\=])\.\.[\/\\\\](?:etc|proc|var|usr|windows|boot|wp-config|wp-admin|wp-includes)\b/i', 'Verzeichnis-Traversal' ),
 			array( 'LFI-002', 'lfi', array( 'query', 'body', 'cookie' ), '/\/etc\/(?:passwd|shadow|group|hosts|issue)\b|\/proc\/self\/(?:environ|cmdline|fd)|\b(?:boot|win)\.ini\b|c:\\\\windows\\\\/i', 'Zugriff auf Systemdateien' ),
 			array( 'LFI-003', 'lfi', array( 'query', 'body', 'cookie' ), '/\b(?:php|phar|zip|expect|glob|input|data|file|zlib|compress\.zlib|ogg|rar|ssh2)\s*:\/\//i', 'Gefährlicher Stream-Wrapper' ),
 			array( 'LFI-004', 'lfi', array( 'query', 'cookie' ), '/\bwp-config\.php\b|\.htaccess\b|\.htpasswd\b/i', 'Zugriff auf Konfigurationsdateien' ),
@@ -230,6 +243,8 @@ class Firewall {
 			array( 'RCE-002', 'rce', array( 'query', 'body', 'cookie' ), '/(?:;|\|\|?|&&|`|\$\()\s*(?:wget|curl|nc|ncat|netcat|bash|sh|zsh|python[23]?|perl|ruby|php|chmod|chown|rm|cat|ls|uname|whoami|id)\b(?:\s+(?:-|\/|https?:|\$|[\'"`.~])|\s*(?:[;|&`)]|$))/i', 'Shell-Befehlsinjektion' ),
 			array( 'RCE-003', 'rce', array( 'query', 'body', 'cookie', 'ua' ), '/\$\{\s*(?:jndi|env|sys|lower|upper|::-)[:\s]/i', 'Log4Shell/JNDI-Lookup' ),
 			array( 'RCE-004', 'rce', array( 'query', 'body', 'cookie' ), '/\bO:\d+:"[a-z_\\\\][\w\\\\]*":\d+:\{|\bC:\d+:"[a-z_\\\\]/i', 'PHP-Objekt-Deserialisierung' ),
+			array( 'FILE-001', 'rce', array( 'files' ), '/\.(?:php[0-9]?|phtml|pht|phar|phps|cgi|pl|py|sh|shtml|asp|aspx|jsp)(?:\.|$)|^\.ht|^\.user\.ini$/i', 'Upload einer ausführbaren Datei' ),
+			array( 'BODY-001', 'sensitive', array( 'body' ), '/^FGS_OVERSIZE_BODY$/', 'Anfrage-Body zu groß für vollständige Prüfung' ),
 			array( 'RCE-005', 'rce', array( 'ua' ), '/\(\)\s*\{\s*:;\s*\};|<\?php|\b(?:eval|base64_decode)\s*\(/i', 'Shellshock/Code im User-Agent' ),
 
 			// Scanner und Angriffswerkzeuge.
@@ -251,9 +266,68 @@ class Firewall {
 				'targets' => $r[2],
 				'pattern' => $r[3],
 				'desc'    => $r[4],
+				'scanner' => isset( $r[5] ) ? $r[5] : null,
 			);
 		}
 		return apply_filters( 'fgs_waf_rules', $out );
+	}
+
+	/**
+	 * Linearer Scanner: Event-Handler-Attribut (on…=) innerhalb eines HTML-Tags.
+	 *
+	 * Zerlegt Tags wie ein Browser (Attributwerte in Anführungszeichen dürfen „>“ und „<“
+	 * enthalten, „/“ trennt Attribute). Jedes Zeichen wird höchstens einmal betrachtet –
+	 * keine Längenbegrenzung, kein Backtracking (ReDoS-fest).
+	 *
+	 * @param string $value Normalisierter Wert.
+	 * @return string|null Treffer oder null.
+	 */
+	public static function event_handler_in_tag( $value ) {
+		if ( false === stripos( $value, 'on' ) || false === strpos( $value, '<' ) ) {
+			return null;
+		}
+		$n   = strlen( $value );
+		$pos = 0;
+		while ( $pos < $n ) {
+			$lt = strpos( $value, '<', $pos );
+			if ( false === $lt || $lt + 1 >= $n ) {
+				return null;
+			}
+			$i = $lt + 1;
+			if ( ! ctype_alpha( $value[ $i ] ) ) {
+				$pos = $i;
+				continue;
+			}
+			// Tag-Name.
+			$i += strcspn( $value, " \t\n\r\f/>", $i );
+			// Attribute bis zum schließenden „>“ außerhalb von Anführungszeichen.
+			while ( $i < $n ) {
+				$i += strspn( $value, " \t\n\r\f/", $i );
+				if ( $i >= $n || '>' === $value[ $i ] ) {
+					break;
+				}
+				$name_len = strcspn( $value, " \t\n\r\f/>=", $i );
+				$name     = substr( $value, $i, $name_len );
+				$i       += max( 1, $name_len );
+				$j        = $i + strspn( $value, " \t\n\r\f", $i );
+				$has_eq   = $j < $n && '=' === $value[ $j ];
+				if ( $has_eq && preg_match( '/^on[a-z]{3,}$/i', $name ) ) {
+					return substr( $value, $lt, min( 60, $j - $lt + 1 ) );
+				}
+				if ( ! $has_eq ) {
+					continue;
+				}
+				$i = $j + 1 + strspn( $value, " \t\n\r\f", $j + 1 );
+				if ( $i < $n && ( '"' === $value[ $i ] || "'" === $value[ $i ] ) ) {
+					$close = strpos( $value, $value[ $i ], $i + 1 );
+					$i     = false === $close ? $n : $close + 1;
+				} else {
+					$i += strcspn( $value, " \t\n\r\f>", $i );
+				}
+			}
+			$pos = $i + 1;
+		}
+		return null;
 	}
 
 	/**
@@ -285,15 +359,47 @@ class Firewall {
 					if ( '' === $value ) {
 						continue;
 					}
-					if ( preg_match( $rule['pattern'], $value, $m ) ) {
-						return array(
-							'id'     => $rule['id'],
-							'group'  => $rule['group'],
-							'desc'   => $rule['desc'],
-							'target' => $target,
-							'param'  => (string) $param,
-							'match'  => $m[0],
-						);
+					// Regeln mit eigenem, linearem Scanner prüfen den ganzen Wert am Stück
+					// (Muster über Blockgrenzen hinweg, z. B. Event-Handler hinter langem Attribut).
+					if ( ! empty( $rule['scanner'] ) ) {
+						$found = self::{$rule['scanner']}( $value );
+						if ( null !== $found ) {
+							return array(
+								'id'     => $rule['id'],
+								'group'  => $rule['group'],
+								'desc'   => $rule['desc'],
+								'target' => $target,
+								'param'  => (string) $param,
+								'match'  => $found,
+							);
+						}
+						continue;
+					}
+					$len = strlen( $value );
+					for ( $off = 0; $off < $len; $off += self::CHUNK ) {
+						$part   = $len > self::CHUNK ? substr( $value, $off, self::CHUNK + self::OVERLAP ) : $value;
+						$result = preg_match( $rule['pattern'], $part, $m );
+						if ( false === $result ) {
+							// Regex-Engine-Fehler (z. B. Backtracking-Limit): nicht durchlassen.
+							return array(
+								'id'     => 'WAF-000',
+								'group'  => 'engine',
+								'desc'   => 'Eingabe nicht prüfbar (' . $rule['id'] . ')',
+								'target' => $target,
+								'param'  => (string) $param,
+								'match'  => '',
+							);
+						}
+						if ( $result ) {
+							return array(
+								'id'     => $rule['id'],
+								'group'  => $rule['group'],
+								'desc'   => $rule['desc'],
+								'target' => $target,
+								'param'  => (string) $param,
+								'match'  => $m[0],
+							);
+						}
 					}
 				}
 			}
@@ -311,11 +417,13 @@ class Firewall {
 		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
 		$path = (string) strtok( $uri, '?' );
 
-		$inputs = array(
+		$this->truncated = false;
+		$inputs          = array(
 			'path'   => array( 'path' => self::normalize( $path ) ),
 			'query'  => array(),
 			'body'   => array(),
 			'cookie' => array(),
+			'files'  => array(),
 			'ua'     => array( 'ua' => isset( $_SERVER['HTTP_USER_AGENT'] ) ? self::normalize( (string) $_SERVER['HTTP_USER_AGENT'] ) : '' ),
 		);
 
@@ -327,15 +435,58 @@ class Firewall {
 
 		$this->flatten( $_POST, 'body', $inputs['body'] );
 
-		// JSON-Bodies (REST-API, Store-API).
+		// Bodies, die PHP nicht in $_POST zerlegt (JSON für REST/Store-API, XML, Text).
 		$ctype = isset( $_SERVER['CONTENT_TYPE'] ) ? strtolower( (string) $_SERVER['CONTENT_TYPE'] ) : '';
 		$len   = isset( $_SERVER['CONTENT_LENGTH'] ) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
-		if ( empty( $_POST ) && false !== strpos( $ctype, 'json' ) && $len > 0 && $len <= 1048576 ) {
-			$raw  = file_get_contents( 'php://input' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-			$json = json_decode( (string) $raw, true );
-			if ( is_array( $json ) ) {
-				$this->flatten( $json, 'body', $inputs['body'] );
+		$form  = false !== strpos( $ctype, 'multipart/form-data' ) || false !== strpos( $ctype, 'application/x-www-form-urlencoded' );
+		if ( empty( $_POST ) && ! $form ) {
+			// Unabhängig von Content-Length lesen (Chunked-Transfer meldet keine Länge);
+			// höchstens MAX_BODY + 1 Byte, Grenze anhand der tatsächlich gelesenen Daten.
+			$raw = '';
+			if ( $len > self::MAX_BODY ) {
+				$raw = str_repeat( ' ', self::MAX_BODY + 1 );
+			} else {
+				$stream = fopen( 'php://input', 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+				if ( $stream ) {
+					$raw = (string) stream_get_contents( $stream, self::MAX_BODY + 1 );
+					fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+				}
 			}
+			if ( '' === $raw ) {
+				$raw = null;
+			} elseif ( strlen( $raw ) > self::MAX_BODY ) {
+				$inputs['body']['body#oversize'] = 'FGS_OVERSIZE_BODY';
+				$raw                             = null;
+			}
+			if ( null !== $raw ) {
+				$json = false !== strpos( $ctype, 'json' ) ? json_decode( $raw, true, 512 ) : null;
+				if ( is_array( $json ) ) {
+					$this->flatten( $json, 'body', $inputs['body'] );
+				}
+				if ( ! is_array( $json ) || $this->truncated ) {
+					$inputs['body']['body#raw'] = self::normalize( $raw );
+				}
+			}
+		}
+
+		// Dateinamen von Uploads.
+		foreach ( $_FILES as $field => $file ) {
+			if ( isset( $file['name'] ) ) {
+				$names = is_array( $file['name'] ) ? $file['name'] : array( $file['name'] );
+				array_walk_recursive(
+					$names,
+					static function ( $name ) use ( &$inputs, $field ) {
+						if ( is_string( $name ) && '' !== $name ) {
+							$inputs['files'][ $field . '#' . count( $inputs['files'] ) ] = self::normalize( $name );
+						}
+					}
+				);
+			}
+		}
+
+		// Grenzen beim Zerlegen erreicht → Rohdaten zusätzlich vollständig prüfen.
+		if ( $this->truncated && ! empty( $_SERVER['QUERY_STRING'] ) ) {
+			$inputs['query']['QUERY_STRING#full'] = self::normalize( urldecode( (string) $_SERVER['QUERY_STRING'] ) );
 		}
 
 		foreach ( $_COOKIE as $name => $value ) {
@@ -359,9 +510,18 @@ class Firewall {
 	 * @param string $prefix Präfix.
 	 * @param array  $out    Ziel.
 	 * @param int    $depth  Tiefe.
+	 *
+	 * @phpstan-impure Setzt $this->truncated, wenn Grenzen erreicht werden.
 	 */
 	private function flatten( $data, $prefix, array &$out, $depth = 0 ) {
-		if ( $depth > 8 || count( $out ) > 1000 ) {
+		if ( $depth > 64 || count( $out ) > 5000 ) {
+			// Grenze erreicht: Rest nicht verwerfen, sondern gesammelt im Überlauf-Feld prüfen.
+			$this->truncated = true;
+			$rest            = is_array( $data ) ? (string) wp_json_encode( $data ) : (string) $data;
+			$current         = isset( $out['#overflow'] ) ? $out['#overflow'] : '';
+			if ( strlen( $current ) < self::MAX_BODY ) {
+				$out['#overflow'] = $current . ' ' . self::normalize( $rest );
+			}
 			return;
 		}
 		foreach ( (array) $data as $key => $value ) {
@@ -388,9 +548,7 @@ class Firewall {
 	 * @return string
 	 */
 	public static function normalize( $value ) {
-		if ( strlen( $value ) > self::MAX_VALUE_LENGTH ) {
-			$value = substr( $value, 0, self::MAX_VALUE_LENGTH );
-		}
+		$value = (string) $value;
 		// Bis zu dreifaches URL-Decoding.
 		for ( $i = 0; $i < 3; $i++ ) {
 			$decoded = rawurldecode( $value );
@@ -416,7 +574,12 @@ class Firewall {
 		if ( false !== strpos( $value, '/*' ) ) {
 			$value = preg_replace( '/\/\*(?!!).*?\*\//s', ' ', $value );
 		}
-		return (string) $value;
+		// Whitespace-Läufe zusammenfassen (verhindert Umgehung und Backtracking-Last).
+		$collapsed = preg_replace( '/\s+/u', ' ', (string) $value );
+		if ( null === $collapsed ) {
+			$collapsed = preg_replace( '/\s+/', ' ', (string) $value ); // Ungültiges UTF-8.
+		}
+		return (string) $collapsed;
 	}
 
 	/**
@@ -425,13 +588,49 @@ class Firewall {
 	 * @return bool
 	 */
 	private function path_allowed() {
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$path = self::normalize_path( (string) strtok( $uri, '?' ) );
 		foreach ( Settings::lines( 'waf_allow_paths' ) as $prefix ) {
-			if ( '' !== $prefix && 0 === strpos( $uri, $prefix ) ) {
+			$prefix = self::normalize_path( $prefix );
+			if ( '/' === $prefix || '' === $prefix ) {
+				continue; // Alles ausnehmen ist nicht erlaubt.
+			}
+			$boundary = '/' === substr( $prefix, -1 ) ? $prefix : $prefix . '/';
+			if ( $path === rtrim( $prefix, '/' ) || 0 === strpos( $path, $boundary ) ) {
 				return true;
 			}
 		}
 		return (bool) apply_filters( 'fgs_waf_skip_request', false, $uri );
+	}
+
+	/**
+	 * Pfad normalisieren: dekodieren, doppelte Slashes und ./.. auflösen (RFC 3986, 5.2.4).
+	 *
+	 * @param string $path Pfad.
+	 * @return string
+	 */
+	public static function normalize_path( $path ) {
+		for ( $i = 0; $i < 3; $i++ ) {
+			$decoded = rawurldecode( $path );
+			if ( $decoded === $path ) {
+				break;
+			}
+			$path = $decoded;
+		}
+		$path = str_replace( '\\', '/', $path );
+		$out  = array();
+		foreach ( explode( '/', $path ) as $seg ) {
+			if ( '' === $seg || '.' === $seg ) {
+				continue;
+			}
+			if ( '..' === $seg ) {
+				array_pop( $out );
+				continue;
+			}
+			$out[] = $seg;
+		}
+		$norm = '/' . implode( '/', $out );
+		return ( '/' !== $norm && '/' === substr( $path, -1 ) ) ? $norm . '/' : $norm;
 	}
 
 	/**

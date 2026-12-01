@@ -92,4 +92,56 @@ $_SERVER['REQUEST_URI'] = '/wp-login.php'; $_SERVER['HTTP_USER_AGENT'] = 'Mozill
 check( null === $fw->evaluate( $fw->collect_inputs() ), 'pwd-Feld mit SQL-Zeichen erlaubt' );
 $_POST = array( 'log' => "admin' or '1'='1" );
 check( null !== $fw->evaluate( $fw->collect_inputs() ), 'log-Feld mit SQLi blockiert' );
+
+echo "\nUmgehungsversuche (WAF-Bypass-Klassen):\n";
+$pad = str_repeat( 'A', 200000 );
+check( null !== $fw->evaluate( inputs( 'body', $pad . '<script>alert(1)</script>' ) ), 'Payload nach 200 KB Polsterung erkannt' );
+check( null !== $fw->evaluate( inputs( 'body', $pad . "' UNION SELECT 1" . $pad ) ), 'Payload mitten in 400 KB erkannt' );
+check( null !== $fw->evaluate( inputs( 'query', "1 UNION" . str_repeat( ' ', 50000 ) . "SELECT 1" ) ), 'Whitespace-Polsterung zwischen Schlüsselwörtern erkannt' );
+check( null !== $fw->evaluate( inputs( 'query', "1 UNION\t\n\r SELECT 1" ) ), 'Gemischte Whitespaces erkannt' );
+$_GET = array(); $_COOKIE = array(); $_FILES = array();
+$_POST = array();
+for ( $i = 0; $i < 6000; $i++ ) { $_POST[ 'f' . $i ] = 'x'; }
+$_POST['zz'] = '<script>alert(1)</script>';
+$_SERVER['QUERY_STRING'] = '';
+check( null !== $fw->evaluate( $fw->collect_inputs() ), 'Payload hinter 6000 Füll-Parametern erkannt (Überlauf-Feld)' );
+$deep = '<script>x</script>'; for ( $i = 0; $i < 80; $i++ ) { $deep = array( 'a' => $deep ); }
+$_POST = array( 'n' => $deep );
+check( null !== $fw->evaluate( $fw->collect_inputs() ), '80-fach verschachtelter Parameter geprüft' );
+$_POST = array();
+$_FILES = array( 'upload' => array( 'name' => 'rechnung.pdf.php' ), 'multi' => array( 'name' => array( 'ok.jpg', 'shell.phtml' ) ) );
+check( 'FILE-001' === ( $fw->evaluate( $fw->collect_inputs() )['id'] ?? '' ), 'Upload „rechnung.pdf.php“ blockiert' );
+$_FILES = array( 'upload' => array( 'name' => array( 'logo.png', 'trikot.webp' ) ) );
+check( null === $fw->evaluate( $fw->collect_inputs() ), 'Normale Bild-Uploads erlaubt' );
+$_FILES = array();
+
+echo "\nEvent-Handler-Scanner (Hinweise aus dem Copilot-Review):\n";
+$xss = array(
+	'<img src=x data-pad="' . str_repeat( 'a', 600 ) . '" onerror=console.log(1)>' => 'Handler hinter 600-Zeichen-Attribut',
+	'<img src=x data-pad="' . str_repeat( 'a', 100000 ) . '" onerror=alert(1)>'   => 'Handler hinter 100-KB-Attribut (über Blockgrenze)',
+	'<img alt=">" onerror=alert(1) src=x>'                                          => '„>“ im Attributwert in Anführungszeichen',
+	'<img title="<" onerror=alert(1) src=x>'                                        => '„<“ im Attributwert',
+	'<svg/onload=alert(1)>'                                                         => 'Schrägstrich als Trenner',
+	'<img src="x"onerror=alert(1)>'                                                 => 'kein Leerzeichen nach Wert',
+	"<a href='#' OnClick = 'x()'>"                                                  => 'Großschreibung, Leerzeichen um =',
+);
+foreach ( $xss as $payload => $label ) {
+	check( null !== FGShield\Firewall::event_handler_in_tag( FGShield\Firewall::normalize( $payload ) ), $label );
+}
+check( null === FGShield\Firewall::event_handler_in_tag( 'Hallo, ich hätte gern 3x <b>Cap</b> online=sofort' ), 'Handler-ähnlicher Text außerhalb eines Tags erlaubt' );
+check( null === FGShield\Firewall::event_handler_in_tag( '<p data-online="ja">Text</p>' ), 'Attribut mit „on“ im Namen (data-online) erlaubt' );
+$t0 = microtime( true ); FGShield\Firewall::event_handler_in_tag( str_repeat( '<a b="', 200000 ) ); FGShield\Firewall::event_handler_in_tag( str_repeat( '<a ', 300000 ) . 'x' );
+check( microtime( true ) - $t0 < 1.0, sprintf( 'Scanner linear: 2 MB bösartige Tag-Fragmente in %.2f s', microtime( true ) - $t0 ) );
+
+echo "\nPfad-Normalisierung (Ausnahmen nicht per ../ umgehbar):\n";
+check( '/wp-login.php' === FGShield\Firewall::normalize_path( '/wc-api/../wp-login.php' ), '/wc-api/../wp-login.php → /wp-login.php' );
+check( '/wp-admin/x' === FGShield\Firewall::normalize_path( '/wc-api/%2e%2e/wp-admin/x' ), 'kodiertes %2e%2e aufgelöst' );
+check( '/wc-api/' === FGShield\Firewall::normalize_path( '//wc-api//' ), 'doppelte Slashes' );
+
+echo "\nReDoS-Resistenz (jede Regel gegen 1 MB bösartige Eingaben < 2 s):\n";
+$evil = array( "'" . str_repeat( ' ', 1000000 ), str_repeat( '<a', 500000 ), str_repeat( "' or ", 200000 ), str_repeat( 'union ', 170000 ), str_repeat( '(select ', 120000 ), str_repeat( '../', 330000 ) );
+$t0 = microtime( true );
+foreach ( $evil as $e ) { $fw->evaluate( inputs( 'body', $e ) ); }
+$dt = microtime( true ) - $t0;
+check( $dt < 2.0, sprintf( '6 Angriffsmuster à ~1 MB in %.2f s geprüft', $dt ) );
 done();

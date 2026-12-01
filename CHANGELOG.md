@@ -2,6 +2,21 @@
 
 Alle relevanten Änderungen an FG Shield. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [1.0.1] – 2026-12-01
+
+Sicherheitsupdate nach Vergleich mit bekannten Lücken vergleichbarer Plugins (Details: AUDIT.md).
+
+### Sicherheit
+- Kontoweites Limit für Fehlversuche beim zweiten Faktor (IP-unabhängig) mit Sperre der Code-Methoden und E-Mail-Warnung an den Inhaber.
+- Atomare Einmal-Verwendung von TOTP-Zeitschritten, Backup-Codes, E-Mail-Codes und WebAuthn-Challenges (Race Conditions).
+- Firewall prüft lange, tief verschachtelte und große Eingaben vollständig; Regex-Fehler blockieren statt durchzulassen; ReDoS-feste Muster.
+- Ausnahme-Pfade der Firewall werden normalisiert (kein Umgehen per `..` oder URL-Kodierung).
+- Neue Regel gegen Uploads ausführbarer Dateien; übergroße Bodies (> 8 MB) werden blockiert.
+- E-Mail-2FA wird erst nach Bestätigung eines zugeschickten Codes aktiv.
+- Vertrauenswürdige Geräte werden bei Passwortänderung widerrufen.
+- Fallback: Sind Sitzungs-Token beim Abfangen nicht ermittelbar, werden alle Sitzungen des Kontos beendet.
+- Obergrenze für die Protokolltabelle.
+
 ## [1.0.0] – 2026-12-01
 
 ### Neu

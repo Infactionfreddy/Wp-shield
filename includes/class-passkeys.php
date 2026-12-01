@@ -370,6 +370,10 @@ class Passkeys {
 			if ( true !== $check ) {
 				throw new \UnexpectedValueException( $check );
 			}
+			// Challenge atomar verbrauchen (verhindert doppelte Einlösung durch parallele Anfragen).
+			if ( ! Blocklist::claim( 'chal:' . $challenge, 15 * MINUTE_IN_SECONDS ) ) {
+				throw new \UnexpectedValueException( 'Challenge wurde bereits verwendet' );
+			}
 
 			$auth_raw = (string) Crypto::b64u_decode( $cred['response']['authenticatorData'] );
 			$auth     = Webauthn::parse_auth_data( $auth_raw );

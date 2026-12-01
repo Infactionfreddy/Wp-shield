@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       FG Shield – Firewall, 2FA & Passkeys
  * Description:       Web Application Firewall, Brute-Force-Schutz, Zwei-Faktor-Anmeldung (TOTP, E-Mail-OTP, Backup-Codes), Passkeys (WebAuthn), Audit-Log und Härtung für WordPress und WooCommerce.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            FG Production
@@ -22,7 +22,7 @@ if ( defined( 'FGS_VERSION' ) ) {
 	return;
 }
 
-define( 'FGS_VERSION', '1.0.0' );
+define( 'FGS_VERSION', '1.0.1' );
 define( 'FGS_DB_VERSION', '1' );
 // Beim Laden über den MU-Loader den nicht aufgelösten Pfad nutzen (korrekte Hooks/URLs auch bei Symlinks).
 define( 'FGS_FILE', defined( 'FGS_LOADER_FILE' ) ? FGS_LOADER_FILE : __FILE__ );

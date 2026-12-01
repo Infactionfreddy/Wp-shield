@@ -64,6 +64,7 @@ final class Plugin {
 		add_action( 'fgs_daily_maintenance', array( $this, 'daily' ) );
 		add_action( 'fgs_hourly_maintenance', array( Blocklist::class, 'cleanup' ) );
 		add_action( 'fgs_hourly_maintenance', array( $this, 'hourly_htaccess' ) );
+		add_action( 'fgs_hourly_maintenance', array( Log::class, 'enforce_cap' ) );
 	}
 
 	/**

@@ -64,8 +64,16 @@
 			return call('fgs_totp_disable').then(reload);
 		},
 		email_toggle: function (btn) {
-			return call('fgs_email_toggle', { enable: btn.getAttribute('data-enable') }).then(function (d) {
-				if (d.codes && d.codes.length) { showCodes(d.codes); } else { reload(); }
+			var enable = btn.getAttribute('data-enable');
+			function done(d) { if (d.codes && d.codes.length) { showCodes(d.codes); } else { reload(); } }
+			function ask(text) {
+				var code = window.prompt(text + '\n\nBitte den 6-stelligen Code eingeben:');
+				if (!code) { return Promise.resolve(); }
+				return call('fgs_email_toggle', { enable: '1', code: code }).then(done, function (err) { return ask(err.message); });
+			}
+			return call('fgs_email_toggle', { enable: enable }).then(function (d) {
+				if (d.need_code) { say(d.message); return ask(d.message); }
+				done(d);
 			});
 		},
 		backup_generate: function () {
