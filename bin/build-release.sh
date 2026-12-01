@@ -6,8 +6,12 @@ cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist
 git archive --format=zip --prefix=fg-shield/ -o "dist/fg-shield-$V.zip" HEAD
 php -r '
-$key = base64_decode( getenv( "FGS_SIGNING_KEY" ), true );
-if ( false === $key || SODIUM_CRYPTO_SIGN_SECRETKEYBYTES !== strlen( $key ) ) { fwrite( STDERR, "Ungültiger Signaturschlüssel\n" ); exit( 1 ); }
+$raw = preg_replace( "/\\s+/", "", (string) getenv( "FGS_SIGNING_KEY" ) ); // Zeilenumbrüche/Leerzeichen aus dem Kopieren entfernen.
+$key = base64_decode( $raw, true );
+if ( false === $key || SODIUM_CRYPTO_SIGN_SECRETKEYBYTES !== strlen( $key ) ) {
+	fwrite( STDERR, sprintf( "Ungültiger Signaturschlüssel: %d Zeichen, Base64 %s, dekodiert %d Bytes (erwartet 88 Zeichen / 64 Bytes)\n", strlen( $raw ), false === $key ? "ungültig" : "gültig", false === $key ? 0 : strlen( $key ) ) );
+	exit( 1 );
+}
 $zip = $argv[1];
 $sig = sodium_crypto_sign_detached( file_get_contents( $zip ), $key );
 file_put_contents( $zip . ".sig", base64_encode( $sig ) );
