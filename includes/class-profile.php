@@ -258,11 +258,15 @@ class Profile {
 			wp_send_json_error( array( 'message' => 'Keine Berechtigung.' ), 403 );
 		}
 		if ( $need_password ) {
-			$pass = isset( $_POST['password'] ) ? (string) wp_unslash( $_POST['password'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			// WordPress hasht Passwörter geslasht, so wie sie in $_POST stehen (wp_signon, edit_user, Passwort-Reset);
+			// per WP-CLI/REST gesetzte dagegen ohne Slashes. Bei ' " \ im Passwort daher beide Formen prüfen.
+			$raw  = isset( $_POST['password'] ) ? (string) $_POST['password'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+			$pass = wp_unslash( $raw );
 			if ( Login_Guard::instance()->is_locked() ) {
 				wp_send_json_error( array( 'message' => 'Zu viele Fehlversuche. Bitte später erneut versuchen.' ), 429 );
 			}
-			if ( '' === $pass || ! wp_check_password( $pass, $current->user_pass, $current->ID ) ) {
+			$ok = '' !== $pass && ( wp_check_password( $pass, $current->user_pass, $current->ID ) || ( $raw !== $pass && wp_check_password( $raw, $current->user_pass, $current->ID ) ) );
+			if ( ! $ok ) {
 				Login_Guard::instance()->register_failure( $current->user_login, 'profile-password' );
 				wp_send_json_error( array( 'message' => 'Bitte geben Sie oben Ihr korrektes aktuelles Passwort ein.' ), 403 );
 			}

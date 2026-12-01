@@ -60,6 +60,7 @@ fgs_waf_rules, fgs_waf_skip_request, fgs_waf_bypass_capability, fgs_ip_allowlist
 
 = 1.0.2 =
 * Firewall: Fehlalarme bei normalem Text (z. B. "(select size from the list)", "javascript: kurs") behoben.
+* Profil: Passwortbestätigung schlug bei Passwörtern mit ' " \ fehl.
 
 = 1.0.1 =
 * Sicherheitsupdate (Details: CHANGELOG.md).

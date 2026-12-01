@@ -57,6 +57,13 @@ $attacks = array(
 	array( 'query', 'javascript:void(0)' ),
 	array( 'query', 'javascript://%0aalert(1)' ),
 	array( 'body', "javascript:eval (location.hash.slice(1))" ),
+	// Umgehungen aus dem Security-Review der engeren Regeln.
+	array( 'query', "1 AND (SELECT password FROM users WHERE (id)=1)='a'" ),
+	array( 'query', "1 and (select password from users)='a'" ),
+	array( 'query', "1 AND (SELECT password FROM users WHERE 'id'='1')" ),
+	array( 'query', 'javascript:void 0' ),
+	array( 'body', "javascript: new Image().src='//x?'+1" ),
+	array( 'query', 'javascript:alert?.(1)' ),
 );
 foreach ( $attacks as $a ) {
 	$hit = $fw->evaluate( inputs( $a[0], $a[1] ) );

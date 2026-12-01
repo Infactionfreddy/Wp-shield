@@ -6,9 +6,10 @@ Alle relevanten Änderungen an FG Shield. Format nach [Keep a Changelog](https:/
 
 ### Behoben
 - Firewall: Fehlalarme bei normalem Text in Suche, Bestellnotizen und Formularen (#5).
-  - SQLI-008 meldet ein geklammertes `SELECT … FROM` nur noch mit echtem SQL-Merkmal (`WHERE x=`, `LIMIT n`, `*`, Funktionsaufruf, `tabelle_name`, `@@`, `0x…`); „Hoodie (select size from the list)“ wird nicht mehr blockiert. `CONCAT(` nur noch mit Komma-Argumenten, `GROUP_CONCAT(` weiterhin immer.
+  - SQLI-008 meldet ein geklammertes `SELECT … FROM` nur noch mit echtem SQL-Merkmal (`WHERE x=`, `LIMIT n`, `*`, Funktionsaufruf, `tabelle_name`, `@@`, `0x…`) oder direktem Vergleich danach; „Hoodie (select size from the list)“ wird nicht mehr blockiert. `CONCAT(` nur noch mit Komma-Argumenten, `GROUP_CONCAT(` weiterhin immer.
   - XSS-003 meldet `javascript:`/`vbscript:` nur noch, wenn Code folgt; „javascript: kurs Trikot“ wird nicht mehr blockiert.
-  - Fehlalarm- und Angriffskorpus der Unit-Tests um diese Fälle erweitert.
+  - Fehlalarm- und Angriffskorpus der Unit-Tests um diese Fälle erweitert, inklusive Umgehungsversuchen gegen die engeren Regeln.
+- Profil → Sicherheit: „Bitte geben Sie oben Ihr korrektes aktuelles Passwort ein“ trotz richtigem Passwort, wenn das Passwort `'`, `"` oder `\` enthält. WordPress hasht Passwörter mit den automatisch eingefügten Backslashes; die Bestätigung prüft jetzt beide Formen.
 
 ## [1.0.1] – 2026-12-01
 
