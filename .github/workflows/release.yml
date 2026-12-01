@@ -9,6 +9,10 @@ on:
         description: 'Version ohne „v“ (muss im Plugin-Header stehen, z. B. 1.0.1)'
         required: true
         type: string
+      dry_run:
+        description: 'Nur testen: bauen, signieren, attestieren – kein Tag, kein Release'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,10 +45,11 @@ jobs:
         id: v
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then V="$INPUT_VERSION"; else V="${GITHUB_REF_NAME#v}"; fi
           echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Ungültige Version: $V"; exit 1; }
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null 2>&1; then echo "::error::Tag v$V existiert bereits"; exit 1; fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$DRY_RUN" != "true" ] && git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null 2>&1; then echo "::error::Tag v$V existiert bereits"; exit 1; fi
           php bin/security-check.php
           grep -q "Version:           $V" fg-shield.php || { echo "::error::Tag v$V passt nicht zum Plugin-Header"; exit 1; }
           echo "version=$V" >> "$GITHUB_OUTPUT"
@@ -61,6 +66,7 @@ jobs:
         with:
           subject-path: dist/fg-shield-${{ steps.v.outputs.version }}.zip
       - name: GitHub-Release anlegen
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
