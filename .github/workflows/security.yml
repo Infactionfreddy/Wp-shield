@@ -25,7 +25,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Vollständiger Scan (Bericht → Code Scanning)
-        run: semgrep scan --config p/php --config p/owasp-top-ten --config p/javascript --config p/secrets --sarif --output semgrep.sarif --metrics=off || true
+        run: |
+          semgrep scan --config p/php --config p/owasp-top-ten --config p/javascript --config p/secrets --sarif --output semgrep.sarif --metrics=off || true
+          # Per nosemgrep unterdrückte Funde stehen trotzdem im SARIF und blieben in GitHub als offene Alerts stehen.
+          python3 -c 'import json; d = json.load(open("semgrep.sarif")); [r.__setitem__("results", [x for x in r["results"] if not x.get("suppressions")]) for r in d["runs"]]; json.dump(d, open("semgrep.sarif", "w"))'
       - uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         if: always()
         with:
@@ -82,7 +85,14 @@ jobs:
       - run: php bin/security-check.php
       - run: vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 7.4- --extensions=php --ignore=vendor/*,tests/* .
       - name: Composer-Abhängigkeiten auf bekannte Lücken prüfen
-        run: composer audit --no-interaction
+        # Exit-Code 100 = Packagist nicht erreichbar (502/Timeout) – erneut versuchen statt rot zu werden.
+        run: |
+          for i in 1 2 3; do
+            rc=0; composer audit --no-interaction || rc=$?
+            [ "$rc" -ne 100 ] && exit "$rc"
+            echo "::warning::Packagist nicht erreichbar (Versuch $i/3)"; sleep 30
+          done
+          exit 100
 
   dependency-review:
     name: Dependency Review
