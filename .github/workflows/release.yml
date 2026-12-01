@@ -3,6 +3,12 @@ name: Release
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version ohne „v“ (muss im Plugin-Header stehen, z. B. 1.0.1)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -19,6 +25,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Nur von main veröffentlichen
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases nur vom Branch main"
+          exit 1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
@@ -27,8 +39,12 @@ jobs:
           tools: none
       - name: Version prüfen
         id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then V="$INPUT_VERSION"; else V="${GITHUB_REF_NAME#v}"; fi
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Ungültige Version: $V"; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null 2>&1; then echo "::error::Tag v$V existiert bereits"; exit 1; fi
           php bin/security-check.php
           grep -q "Version:           $V" fg-shield.php || { echo "::error::Tag v$V passt nicht zum Plugin-Header"; exit 1; }
           echo "version=$V" >> "$GITHUB_OUTPUT"
@@ -51,4 +67,8 @@ jobs:
         run: |
           awk -v v="$V" '$0 ~ "^## \\[?"v {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md
           printf '\nRequires at least: 6.2\nRequires PHP: 7.4\n\nDas Paket ist mit Ed25519 signiert (fg-shield-%s.zip.sig) und wird von FG Shield vor der Installation geprüft.\n' "$V" >> notes.md
-          gh release create "v$V" dist/* --title "FG Shield $V" --notes-file notes.md --verify-tag
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            gh release create "v$V" dist/* --title "FG Shield $V" --notes-file notes.md --target "$GITHUB_SHA"
+          else
+            gh release create "v$V" dist/* --title "FG Shield $V" --notes-file notes.md --verify-tag
+          fi
