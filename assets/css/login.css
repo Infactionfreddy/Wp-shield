@@ -1,0 +1,21 @@
+/* FG Shield – Login, 2FA-Schritt, WooCommerce-Konto */
+.fgs-or { display: flex; align-items: center; gap: 10px; color: #646970; font-size: 13px; margin: 16px 0 12px; }
+.fgs-or::before, .fgs-or::after { content: ""; flex: 1; border-top: 1px solid #dcdcde; }
+.fgs-passkey-login-wrap { clear: both; margin: 8px 0 16px; }
+.fgs-passkey-login { width: 100%; display: inline-flex !important; align-items: center; justify-content: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.fgs-passkey-login svg { flex: 0 0 auto; }
+.fgs-passkey-status { min-height: 1em; margin: 8px 0 0; font-size: 13px; }
+.fgs-error { color: #d63638; }
+
+/* wp-login.php: Button unterhalb des Anmelde-Buttons platzieren */
+.login #loginform .fgs-passkey-login-wrap { padding-top: 12px; }
+.login #loginform p.submit + .fgs-passkey-login-wrap { margin-top: 0; }
+
+/* 2FA-Schritt */
+.fgs-2fa .fgs-2fa-user { margin: 0 0 12px; padding: 0 2px; }
+.fgs-2fa .fgs-card { background: #fff; padding: 20px 24px; border: 1px solid #c3c4c7; box-shadow: 0 1px 3px rgba(0,0,0,.04); margin-top: 0; }
+.fgs-2fa #fgs-passkey-form .fgs-btn-passkey { width: 100%; min-height: 40px; float: none; }
+.fgs-2fa #fgs_code { font-size: 22px; letter-spacing: .2em; text-align: center; text-transform: uppercase; }
+.fgs-2fa .fgs-email-form { text-align: center; margin: 14px 0 0; }
+.fgs-2fa .fgs-email-form .button-link { color: #2271b1; text-decoration: underline; cursor: pointer; }
+.fgs-2fa .fgs-or { margin: 14px 0; }

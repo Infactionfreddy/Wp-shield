@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Paket bauen, signieren, veröffentlichen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # Release anlegen
+      id-token: write        # Build-Provenance (Sigstore)
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          extensions: sodium, openssl, mbstring
+          coverage: none
+          tools: none
+      - name: Version prüfen
+        id: v
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          php bin/security-check.php
+          grep -q "Version:           $V" fg-shield.php || { echo "::error::Tag v$V passt nicht zum Plugin-Header"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Unit-Tests
+        run: for t in tests/unit/test-*.php; do php "$t" || exit 1; done
+      - name: ZIP bauen und mit Ed25519 signieren
+        env:
+          FGS_SIGNING_KEY: ${{ secrets.FGS_SIGNING_KEY }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          test -n "$FGS_SIGNING_KEY" || { echo "::error::Secret FGS_SIGNING_KEY fehlt – ohne Signatur akzeptiert das Plugin kein Update."; exit 1; }
+          bin/build-release.sh "$V"
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: dist/fg-shield-${{ steps.v.outputs.version }}.zip
+      - name: GitHub-Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          awk -v v="$V" '$0 ~ "^## \\[?"v {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md
+          printf '\nRequires at least: 6.2\nRequires PHP: 7.4\n\nDas Paket ist mit Ed25519 signiert (fg-shield-%s.zip.sig) und wird von FG Shield vor der Installation geprüft.\n' "$V" >> notes.md
+          gh release create "v$V" dist/* --title "FG Shield $V" --notes-file notes.md --verify-tag

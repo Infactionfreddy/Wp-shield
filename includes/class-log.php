@@ -1,0 +1,210 @@
+<?php
+/**
+ * Audit- und Sicherheitsprotokoll.
+ *
+ * @package FGShield
+ */
+
+namespace FGShield;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Log.
+ */
+class Log {
+
+	const INFO     = 1;
+	const WARNING  = 2;
+	const CRITICAL = 3;
+
+	/**
+	 * Lesbare Event-Bezeichnungen.
+	 *
+	 * @return array
+	 */
+	public static function labels() {
+		return array(
+			'login_success'      => 'Anmeldung erfolgreich',
+			'login_failed'       => 'Anmeldung fehlgeschlagen',
+			'login_lockout'      => 'IP nach Fehlversuchen gesperrt',
+			'login_blocked_user' => 'Gesperrter Benutzername versucht',
+			'tfa_challenge'      => '2FA angefordert',
+			'tfa_success'        => '2FA bestanden',
+			'tfa_failed'         => '2FA fehlgeschlagen',
+			'tfa_enabled'        => '2FA eingerichtet',
+			'tfa_disabled'       => '2FA entfernt',
+			'tfa_reset'          => '2FA durch Admin zurückgesetzt',
+			'backup_code_used'   => 'Backup-Code verwendet',
+			'passkey_added'      => 'Passkey hinzugefügt',
+			'passkey_removed'    => 'Passkey entfernt',
+			'passkey_login'      => 'Passkey-Anmeldung',
+			'passkey_failed'     => 'Passkey-Prüfung fehlgeschlagen',
+			'waf_block'          => 'Firewall: Anfrage blockiert',
+			'waf_learn'          => 'Firewall (Lernmodus): Treffer',
+			'ip_blocked'         => 'IP gesperrt',
+			'ip_unblocked'       => 'IP entsperrt',
+			'rate_limit'         => 'Rate-Limit überschritten',
+			'notfound_flood'     => '404-Flut erkannt',
+			'xmlrpc_blocked'     => 'XML-RPC blockiert',
+			'user_enum_blocked'  => 'Benutzer-Enumeration blockiert',
+			'settings_changed'   => 'Einstellungen geändert',
+			'role_changed'       => 'Benutzerrolle geändert',
+			'user_created'       => 'Benutzer angelegt',
+			'user_deleted'       => 'Benutzer gelöscht',
+			'plugin_activated'   => 'Plugin aktiviert',
+			'plugin_deactivated' => 'Plugin deaktiviert',
+			'password_reset'     => 'Passwort zurückgesetzt',
+			'htaccess_baseline'  => '.htaccess-Referenz angelegt',
+			'htaccess_auto'      => '.htaccess automatisch freigegeben',
+			'htaccess_changed'   => '.htaccess verändert',
+			'htaccess_accepted'  => '.htaccess freigegeben',
+			'htaccess_restored'  => '.htaccess wiederhergestellt',
+			'htaccess_rollback'  => '.htaccess-Rollback',
+			'update_verified'    => 'Update-Signatur geprüft',
+			'update_rejected'    => 'Update-Paket abgelehnt',
+		);
+	}
+
+	/**
+	 * Eintrag schreiben.
+	 *
+	 * @param string $event    Event-Schlüssel.
+	 * @param string $message  Text.
+	 * @param array  $args     severity, user_id, username, data.
+	 */
+	public static function add( $event, $message = '', array $args = array() ) {
+		global $wpdb;
+
+		$args = wp_parse_args(
+			$args,
+			array(
+				'severity' => self::INFO,
+				'user_id'  => function_exists( 'get_current_user_id' ) ? get_current_user_id() : 0,
+				'username' => '',
+				'data'     => null,
+			)
+		);
+
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+		$row = array(
+			'created'  => time(),
+			'event'    => substr( sanitize_key( $event ), 0, 40 ),
+			'severity' => (int) $args['severity'],
+			'ip'       => IP::get(),
+			'user_id'  => (int) $args['user_id'],
+			'username' => mb_substr( (string) $args['username'], 0, 60 ),
+			'message'  => mb_substr( wp_strip_all_tags( (string) $message ), 0, 255 ),
+			'uri'      => mb_substr( $uri, 0, 255 ),
+			'data'     => null === $args['data'] ? null : wp_json_encode( $args['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR ),
+		);
+
+		$suppress = $wpdb->suppress_errors( true );
+		$wpdb->insert( $wpdb->prefix . 'fgs_log', $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->suppress_errors( $suppress );
+
+		do_action( 'fgs_logged', $row );
+	}
+
+	/**
+	 * Einträge abrufen.
+	 *
+	 * @param array $args event, ip, severity, page, per_page.
+	 * @return array{rows: array, total: int}
+	 */
+	public static function query( array $args = array() ) {
+		global $wpdb;
+		$args = wp_parse_args(
+			$args,
+			array(
+				'event'    => '',
+				'ip'       => '',
+				'search'   => '',
+				'severity' => 0,
+				'page'     => 1,
+				'per_page' => 50,
+			)
+		);
+
+		$where  = array( '1=1' );
+		$params = array();
+		if ( '' !== $args['event'] ) {
+			$where[]  = 'event = %s';
+			$params[] = $args['event'];
+		}
+		if ( '' !== $args['ip'] ) {
+			$where[]  = 'ip = %s';
+			$params[] = $args['ip'];
+		}
+		if ( '' !== $args['search'] ) {
+			$like     = '%' . $wpdb->esc_like( $args['search'] ) . '%';
+			$where[]  = '(username LIKE %s OR message LIKE %s OR uri LIKE %s OR ip LIKE %s)';
+			$params   = array_merge( $params, array( $like, $like, $like, $like ) );
+		}
+		if ( $args['severity'] > 0 ) {
+			$where[]  = 'severity >= %d';
+			$params[] = (int) $args['severity'];
+		}
+
+		$table = $wpdb->prefix . 'fgs_log';
+		$sql   = implode( ' AND ', $where );
+		$limit = max( 1, (int) $args['per_page'] );
+		$off   = ( max( 1, (int) $args['page'] ) - 1 ) * $limit;
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$count_sql = "SELECT COUNT(*) FROM {$table} WHERE {$sql}";
+		$rows_sql  = "SELECT * FROM {$table} WHERE {$sql} ORDER BY id DESC LIMIT %d OFFSET %d";
+		$total     = (int) $wpdb->get_var( $params ? $wpdb->prepare( $count_sql, $params ) : $count_sql );
+		$rows      = $wpdb->get_results( $wpdb->prepare( $rows_sql, array_merge( $params, array( $limit, $off ) ) ), ARRAY_A );
+		// phpcs:enable
+
+		return array(
+			'rows'  => $rows ? $rows : array(),
+			'total' => $total,
+		);
+	}
+
+	/**
+	 * Zählt Events seit Zeitpunkt.
+	 *
+	 * @param int $since Unix-Zeit.
+	 * @return array event => count
+	 */
+	public static function counts_since( $since ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'fgs_log';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT event, COUNT(*) c FROM {$table} WHERE created >= %d GROUP BY event", $since ), ARRAY_A );
+		$out  = array();
+		foreach ( (array) $rows as $r ) {
+			$out[ $r['event'] ] = (int) $r['c'];
+		}
+		return $out;
+	}
+
+	/**
+	 * Top angreifende IPs.
+	 *
+	 * @param int $since Unix-Zeit.
+	 * @param int $limit Anzahl.
+	 * @return array
+	 */
+	public static function top_ips( $since, $limit = 10 ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'fgs_log';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT ip, COUNT(*) c FROM {$table} WHERE created >= %d AND severity >= %d AND ip NOT IN ('', '0.0.0.0', '127.0.0.1', '::1') AND event NOT LIKE %s GROUP BY ip ORDER BY c DESC LIMIT %d", $since, self::WARNING, 'htaccess%', $limit ), ARRAY_A );
+	}
+
+	/**
+	 * Alte Einträge löschen.
+	 */
+	public static function prune() {
+		global $wpdb;
+		$days  = (int) Settings::get( 'log_retention_days', 90 );
+		$table = $wpdb->prefix . 'fgs_log';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created < %d", time() - $days * DAY_IN_SECONDS ) );
+	}
+}

@@ -1,0 +1,32 @@
+{
+  "name": "infactionfreddy/fg-shield",
+  "description": "Firewall, Zwei-Faktor-Anmeldung, Passkeys und .htaccess-Kontrolle für WordPress und WooCommerce.",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "require": {
+    "php": ">=7.4"
+  },
+  "require-dev": {
+    "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+    "wp-coding-standards/wpcs": "^3.1",
+    "phpcompatibility/phpcompatibility-wp": "^2.1",
+    "phpstan/phpstan": "^2.1",
+    "szepeviktor/phpstan-wordpress": "^2.0",
+    "phpstan/extension-installer": "^1.4"
+  },
+  "config": {
+    "allow-plugins": {
+      "dealerdirect/phpcodesniffer-composer-installer": true,
+      "phpstan/extension-installer": true
+    },
+    "sort-packages": true
+  },
+  "scripts": {
+    "lint": "find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 -P4 php -l",
+    "test": "for t in tests/unit/test-*.php; do php \"$t\" || exit 1; done",
+    "phpcs:security": "phpcs --standard=phpcs.xml.dist --sniffs=WordPress.Security.EscapeOutput,WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput,WordPress.DB.PreparedSQL,WordPress.DB.PreparedSQLPlaceholders,WordPress.PHP.RestrictedPHPFunctions,Generic.PHP.ForbiddenFunctions",
+    "phpcs": "phpcs --standard=phpcs.xml.dist",
+    "phpstan": "phpstan analyse --memory-limit=1G",
+    "security": "php bin/security-check.php"
+  }
+}

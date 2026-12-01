@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: PHP ${{ matrix.php }} · Syntax & Unit-Tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: openssl, sodium, mbstring
+          coverage: none
+          tools: none
+      - name: Syntax (php -l)
+        run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: Unit-Tests (Firewall, TOTP/RFC 6238, WebAuthn, Updater)
+        run: for t in tests/unit/test-*.php; do echo "::group::$t"; php "$t" || exit 1; echo "::endgroup::"; done
+
+  js:
+    name: JavaScript & QR-Codes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: for f in assets/js/*.js; do node --check "$f"; done
+      - run: pip install --disable-pip-version-check opencv-python-headless==4.10.0.84 numpy
+      - name: QR-Codes mit OpenCV dekodieren
+        run: python tests/unit/test_qr.py
+
+  static:
+    name: Statische Analyse (PHPCS-Security, PHPStan, Projektregeln)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          extensions: openssl, sodium, mbstring
+          coverage: none
+          tools: composer:v2
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Projektspezifische Sicherheitsregeln
+        run: php bin/security-check.php
+      - name: PHPCS – Sicherheits-Sniffs (blockierend)
+        run: composer run phpcs:security
+      - name: PHPStan (Level 5, WordPress-Erweiterung)
+        run: composer run phpstan -- --error-format=github
+      - name: PHPCS – vollständiger WordPress-Standard (Bericht)
+        continue-on-error: true
+        run: vendor/bin/phpcs --standard=phpcs.xml.dist --report=summary
+
+  e2e:
+    name: E2E · WordPress + Apache + MariaDB + Chrome
+    runs-on: ubuntu-latest
+    needs: [unit]
+    env:
+      WP_URL: http://localhost:8088
+      WPCLI: docker exec -u www-data wp php /opt/wpcli.php
+      APACHE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: WordPress (Apache) und MariaDB starten
+        run: |
+          docker network create wpnet
+          docker run -d --name db --network wpnet -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=wp mariadb:11
+          docker run -d --name wp --network wpnet -p 8088:8088 \
+            -e WORDPRESS_DB_HOST=db -e WORDPRESS_DB_USER=root -e WORDPRESS_DB_PASSWORD=root -e WORDPRESS_DB_NAME=wp \
+            -e WORDPRESS_DEBUG=1 \
+            -e WORDPRESS_CONFIG_EXTRA="define('WP_HOME','http://localhost:8088'); define('WP_SITEURL','http://localhost:8088'); define('DISABLE_WP_CRON', true); define('WP_DEBUG_LOG', true); define('WP_DEBUG_DISPLAY', false); define('FS_METHOD','direct');" \
+            -v "$GITHUB_WORKSPACE:/var/www/html/wp-content/plugins/fg-shield:ro" \
+            wordpress:php8.3-apache
+          docker cp tests/e2e/wpcli.php wp:/opt/wpcli.php
+          # Apache auf Port 8088, damit Loopback-Tests im Container dieselbe URL nutzen.
+          docker exec wp sh -c "sed -i 's/^Listen 80$/Listen 8088/' /etc/apache2/ports.conf && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:8088>/' /etc/apache2/sites-enabled/000-default.conf"
+          for i in $(seq 1 60); do docker exec wp test -f /var/www/html/wp-config.php && break; sleep 2; done
+          docker exec wp apache2ctl graceful || true
+          docker exec wp sh -c "curl -sSfo /usr/local/bin/wp https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && chmod +x /usr/local/bin/wp"
+          for i in $(seq 1 60); do docker exec wp wp --allow-root db check >/dev/null 2>&1 && break; sleep 2; done
+          docker exec wp chown -R www-data:www-data /var/www/html/wp-content
+          docker exec -u www-data wp wp core install --url=http://localhost:8088 --title="FG Shield CI" --admin_user=freddy --admin_password='Test-Passwort-2026!' --admin_email=freddy@example.de --skip-email
+          docker exec -u www-data wp wp plugin activate fg-shield
+          curl -sf -o /dev/null http://localhost:8088/ && echo "WordPress läuft"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: pip install --disable-pip-version-check requests cryptography playwright==1.49.1
+      - name: End-to-End-Tests (Login, 2FA, Passkeys, Firewall, .htaccess unter Apache, Shop-Login)
+        run: python tests/e2e/e2e.py
+      - name: Browser-Tests (Chrome, virtueller Passkey-Authenticator)
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: python tests/e2e/browser.py
+      - name: Keine PHP-Fehler/Warnungen aus dem Plugin
+        if: always()
+        run: |
+          docker exec wp sh -c 'cat /var/www/html/wp-content/debug.log 2>/dev/null' > debug.log || true
+          if grep -E "PHP (Fatal|Warning|Notice|Deprecated).*plugins/fg-shield" debug.log; then echo "::error::PHP-Meldungen aus FG Shield"; exit 1; fi
+          echo "debug.log sauber"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: e2e-artefakte
+          path: |
+            tests/e2e/screenshots/
+            debug.log
+          retention-days: 14

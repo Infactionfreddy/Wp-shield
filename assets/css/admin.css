@@ -1,0 +1,86 @@
+/* FG Shield – Admin */
+.fgs-wrap { --fgs-ok: #00a32a; --fgs-warn: #dba617; --fgs-bad: #d63638; --fgs-info: #2271b1; --fgs-border: #dcdcde; }
+.fgs-title { display: flex; align-items: center; gap: 8px; }
+.fgs-title .dashicons { font-size: 28px; width: 28px; height: 28px; color: #1d2327; }
+.fgs-version { font-size: 12px; font-weight: 400; color: #646970; background: #f0f0f1; border-radius: 10px; padding: 2px 8px; }
+.fgs-tab { margin-top: 16px; }
+.fgs-intro { max-width: 900px; font-size: 14px; color: #3c434a; }
+.fgs-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--fgs-bad); vertical-align: middle; }
+
+.fgs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
+.fgs-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; background: #fff; border: 1px solid var(--fgs-border); border-left: 4px solid var(--fgs-info); border-radius: 6px; text-decoration: none; color: #1d2327; transition: box-shadow .15s; }
+.fgs-card:hover, .fgs-card:focus { box-shadow: 0 2px 8px rgba(0,0,0,.08); color: #1d2327; }
+.fgs-card-ok { border-left-color: var(--fgs-ok); }
+.fgs-card-warn { border-left-color: var(--fgs-warn); }
+.fgs-card-bad { border-left-color: var(--fgs-bad); }
+.fgs-card-label { font-size: 12px; color: #646970; text-transform: uppercase; letter-spacing: .03em; }
+.fgs-card-value { font-size: 22px; font-weight: 600; }
+
+.fgs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.fgs-panel { background: #fff; border: 1px solid var(--fgs-border); border-radius: 6px; padding: 4px 20px 16px; margin: 16px 0; }
+.fgs-panel h2 { font-size: 15px; margin: 16px 0 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.fgs-checks { margin: 0; }
+.fgs-checks li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid #f0f0f1; margin: 0; }
+.fgs-ico { flex: 0 0 18px; height: 18px; border-radius: 50%; margin-top: 1px; position: relative; }
+.fgs-check-ok .fgs-ico { background: var(--fgs-ok); }
+.fgs-check-warn .fgs-ico { background: var(--fgs-warn); }
+.fgs-check-bad .fgs-ico { background: var(--fgs-bad); }
+.fgs-check-ok .fgs-ico::after { content: ""; position: absolute; left: 6px; top: 3px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.fgs-check-warn .fgs-ico::after, .fgs-check-bad .fgs-ico::after { content: "!"; color: #fff; font-weight: 700; font-size: 12px; position: absolute; left: 0; right: 0; text-align: center; line-height: 18px; }
+
+.fgs-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; background: #f0f0f1; color: #3c434a; white-space: nowrap; }
+.fgs-badge-ok { background: #edfaef; color: #006b1b; }
+.fgs-badge-warn { background: #fcf9e8; color: #8a6100; }
+.fgs-badge-bad { background: #fcf0f1; color: #a00; }
+.fgs-badge-info { background: #f0f6fc; color: #135e96; }
+
+.fgs-inline { display: inline-block; margin: 0 4px 4px 0; }
+.fgs-filter { margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fgs-ip-input { width: 160px; }
+.fgs-log td { vertical-align: top; }
+.fgs-uri { color: #646970; word-break: break-all; }
+.fgs-nowrap { white-space: nowrap; }
+.fgs-pre { background: #f6f7f7; border: 1px solid var(--fgs-border); padding: 10px; max-height: 360px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+td.num, th.num { text-align: right; }
+.fgs-rules td:first-child { white-space: nowrap; }
+.fgs-roles label { display: inline-block; margin: 0 16px 6px 0; }
+
+.fgs-findings { margin: 8px 0; }
+.fgs-findings li { padding: 8px 10px; border-left: 4px solid var(--fgs-warn); background: #fcf9e8; margin-bottom: 6px; }
+.fgs-findings li.fgs-sev-3 { border-color: var(--fgs-bad); background: #fcf0f1; }
+.fgs-findings li.fgs-sev-1 { border-color: var(--fgs-info); background: #f0f6fc; }
+.fgs-findings code { word-break: break-all; }
+.fgs-diff { max-height: 480px; overflow: auto; border: 1px solid var(--fgs-border); margin: 10px 0; }
+.fgs-diff table.diff { font-size: 12px; }
+
+/* Profil */
+.fgs-profile { max-width: 980px; }
+.fgs-status { padding: 10px 14px; border-left: 4px solid var(--fgs-info, #2271b1); background: #fff; margin: 8px 0 0; }
+.fgs-status-ok { border-color: #00a32a; background: #edfaef; }
+.fgs-status-warn { border-color: #dba617; background: #fcf9e8; }
+.fgs-status-bad { border-color: #d63638; background: #fcf0f1; }
+.fgs-pk-table { max-width: 760px; margin: 8px 0; }
+.fgs-pk-table .fgs-actions { white-space: nowrap; text-align: right; }
+.fgs-qr { display: inline-block; padding: 8px; background: #fff; border: 1px solid #dcdcde; border-radius: 6px; line-height: 0; }
+.fgs-qr svg { width: 220px; height: 220px; }
+.fgs-secret { font-size: 14px; letter-spacing: .08em; user-select: all; }
+.fgs-totp-setup { padding: 12px 16px; background: #f6f7f7; border-radius: 6px; max-width: 520px; }
+.fgs-totp-code { width: 120px; font-size: 18px; letter-spacing: .15em; text-align: center; }
+.fgs-codes { columns: 2; max-width: 360px; font-size: 15px; }
+.fgs-codes code { font-size: 15px; letter-spacing: .05em; }
+.fgs-backup-codes { padding: 12px 16px; background: #fcf9e8; border-left: 4px solid #dba617; max-width: 520px; }
+.fgs-profile-msg, .fgs-passkey-status { font-weight: 500; }
+.fgs-error { color: #d63638; }
+@media (max-width: 782px) { .fgs-grid { grid-template-columns: 1fr; } .fgs-codes { columns: 1; } }
+
+/* Diff (WordPress-Diff-Styles sind hier nicht geladen) */
+.fgs-diff table.diff { width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Menlo, Consolas, monospace; }
+.fgs-diff table.diff td, .fgs-diff table.diff th { padding: 2px 8px; vertical-align: top; white-space: pre-wrap; word-break: break-all; border: 0; }
+.fgs-diff table.diff th { background: #f6f7f7; position: sticky; top: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+.fgs-diff .diff-deletedline { background: #fcf0f1; }
+.fgs-diff .diff-addedline { background: #edfaef; }
+.fgs-diff .diff-deletedline del { background: #ffabaf; text-decoration: none; }
+.fgs-diff .diff-addedline ins { background: #68de7c; text-decoration: none; }
+.fgs-diff .diff-context { color: #8c8f94; }
+.fgs-diff col.content { width: auto; }

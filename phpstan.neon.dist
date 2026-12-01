@@ -1,0 +1,12 @@
+parameters:
+	level: 5
+	phpVersion: 70400
+	paths:
+		- fg-shield.php
+		- uninstall.php
+		- includes
+		- mu-loader
+	bootstrapFiles:
+		- tests/phpstan-bootstrap.php
+	treatPhpDocTypesAsCertain: false
+	reportUnmatchedIgnoredErrors: false

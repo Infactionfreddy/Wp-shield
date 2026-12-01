@@ -1,0 +1,364 @@
+<?php
+/**
+ * Brute-Force-Schutz, Benutzer-Enumeration, XML-RPC, Application Passwords, Passwortrichtlinie.
+ *
+ * @package FGShield
+ */
+
+namespace FGShield;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Login_Guard.
+ */
+class Login_Guard {
+
+	/**
+	 * Instanz.
+	 *
+	 * @var Login_Guard|null
+	 */
+	private static $instance = null;
+
+	/**
+	 * Singleton.
+	 *
+	 * @return Login_Guard
+	 */
+	public static function instance() {
+		if ( null === self::$instance ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	/**
+	 * Hooks.
+	 */
+	public function register() {
+		add_filter( 'authenticate', array( $this, 'authenticate' ), 100, 3 );
+		add_action( 'wp_login_failed', array( $this, 'login_failed' ), 10, 2 );
+		add_action( 'wp_login', array( $this, 'login_success' ), 99, 2 );
+
+		if ( Settings::get( 'login_generic_errors' ) ) {
+			add_filter( 'login_errors', array( $this, 'generic_login_errors' ) );
+		}
+
+		// XML-RPC.
+		$xmlrpc = Settings::get( 'xmlrpc_mode' );
+		if ( 'disable' === $xmlrpc ) {
+			add_filter( 'xmlrpc_enabled', '__return_false' );
+			add_filter( 'xmlrpc_methods', '__return_empty_array', PHP_INT_MAX );
+			add_filter( 'pings_open', '__return_false', PHP_INT_MAX );
+			add_filter( 'wp_headers', array( $this, 'remove_pingback_header' ) );
+			if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST && ! IP::is_allowlisted() ) {
+				Log::add( 'xmlrpc_blocked', 'XML-RPC-Zugriff abgewiesen', array( 'severity' => Log::INFO, 'user_id' => 0 ) );
+				Firewall::instance()->deny( 403, 'XML-RPC ist auf dieser Website deaktiviert.', 0, 'xmlrpc' );
+			}
+		} elseif ( 'no_multicall' === $xmlrpc ) {
+			add_filter( 'xmlrpc_methods', array( $this, 'strip_xmlrpc_methods' ) );
+		}
+
+		// Benutzer-Enumeration.
+		if ( Settings::get( 'block_user_enum' ) ) {
+			add_action( 'parse_request', array( $this, 'block_author_scan' ), 1 );
+			add_filter( 'rest_pre_dispatch', array( $this, 'block_rest_users' ), 10, 3 );
+			add_filter( 'oembed_response_data', array( $this, 'strip_oembed_author' ), 10, 1 );
+			add_filter(
+				'wp_sitemaps_add_provider',
+				static function ( $provider, $name ) {
+					return 'users' === $name ? false : $provider;
+				},
+				10,
+				2
+			);
+		}
+
+		if ( Settings::get( 'disable_app_passwords' ) ) {
+			add_filter( 'wp_is_application_passwords_available', '__return_false' );
+		}
+
+		// Passwortrichtlinie für privilegierte Rollen.
+		if ( (int) Settings::get( 'password_min_length' ) > 0 ) {
+			add_action( 'user_profile_update_errors', array( $this, 'password_policy_profile' ), 10, 3 );
+			add_action( 'validate_password_reset', array( $this, 'password_policy_reset' ), 10, 2 );
+		}
+	}
+
+	/**
+	 * Sperrschlüssel der aktuellen IP.
+	 *
+	 * @return string
+	 */
+	private function lock_key() {
+		return 'lock:' . IP::get();
+	}
+
+	/**
+	 * Ist die aktuelle IP für Anmeldungen gesperrt?
+	 *
+	 * @return bool
+	 */
+	public function is_locked() {
+		if ( IP::is_allowlisted() ) {
+			return false;
+		}
+		return Blocklist::count( $this->lock_key() ) > 0;
+	}
+
+	/**
+	 * Fehlversuch zählen (auch von 2FA genutzt).
+	 *
+	 * @param string $username Benutzername.
+	 * @param string $reason   Grund.
+	 */
+	public function register_failure( $username, $reason = 'password' ) {
+		$ip = IP::get();
+		if ( IP::is_allowlisted( $ip ) ) {
+			return;
+		}
+		$fails = Blocklist::increment( 'lf:' . $ip, (int) Settings::get( 'login_window' ) );
+		if ( $fails >= (int) Settings::get( 'login_max_failures' ) && ! $this->is_locked() ) {
+			$this->lock( $username, sprintf( '%d Fehlversuche (%s)', $fails, $reason ) );
+		}
+	}
+
+	/**
+	 * IP für Logins sperren; wiederholte Sperren eskalieren zur Komplettsperre.
+	 *
+	 * @param string $username Benutzername.
+	 * @param string $why      Grund.
+	 */
+	public function lock( $username, $why ) {
+		$ip = IP::get();
+		Blocklist::increment( $this->lock_key(), (int) Settings::get( 'login_lockout' ) );
+		Blocklist::reset( 'lf:' . $ip );
+		Log::add(
+			'login_lockout',
+			sprintf( 'Login für %s gesperrt: %s', $ip, $why ),
+			array( 'severity' => Log::WARNING, 'user_id' => 0, 'username' => $username )
+		);
+		// Eskalation: 3 Sperren in 24 h → komplette Website-Sperre für 24 h.
+		if ( Blocklist::increment( 'lockcount:' . $ip, DAY_IN_SECONDS ) >= 3 ) {
+			Blocklist::add( $ip, 'bruteforce', DAY_IN_SECONDS, 'Wiederholte Brute-Force-Angriffe' );
+		}
+		do_action( 'fgs_login_locked', $ip, $username );
+	}
+
+	/**
+	 * Letzte Instanz im authenticate-Filter.
+	 *
+	 * @param \WP_User|\WP_Error|null $user     Ergebnis.
+	 * @param string                  $username Benutzer.
+	 * @param string                  $password Passwort.
+	 * @return \WP_User|\WP_Error|null
+	 */
+	public function authenticate( $user, $username, $password ) {
+		if ( '' === (string) $username && '' === (string) $password ) {
+			return $user; // Formularaufruf ohne Daten.
+		}
+
+		if ( $this->is_locked() ) {
+			$minutes = max( 1, (int) ceil( (int) Settings::get( 'login_lockout' ) / 60 ) );
+			return new \WP_Error( 'fgs_locked', sprintf( '<strong>Fehler:</strong> Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuchen Sie es in bis zu %d Minuten erneut.', $minutes ) );
+		}
+
+		// Bekannte Angriffs-Benutzernamen sofort sperren (nur wenn kein echtes Konto so heißt).
+		$blocked = array_map( 'strtolower', Settings::lines( 'login_block_usernames' ) );
+		if ( is_wp_error( $user ) && in_array( strtolower( (string) $username ), $blocked, true ) && ! username_exists( $username ) && ! IP::is_allowlisted() ) {
+			Log::add( 'login_blocked_user', 'Gesperrter Benutzername: ' . $username, array( 'severity' => Log::WARNING, 'user_id' => 0, 'username' => $username ) );
+			$this->lock( $username, 'gesperrter Benutzername' );
+		}
+
+		// Generische Fehlermeldung auch für WooCommerce (dort greift login_errors nicht).
+		if ( is_wp_error( $user ) && Settings::get( 'login_generic_errors' ) ) {
+			$codes = $user->get_error_codes();
+			if ( array_intersect( $codes, array( 'invalid_username', 'incorrect_password', 'invalid_email' ) ) ) {
+				return new \WP_Error( 'fgs_invalid_login', $this->generic_message() );
+			}
+		}
+
+		return $user;
+	}
+
+	/**
+	 * Generischer Fehlertext.
+	 *
+	 * @return string
+	 */
+	private function generic_message() {
+		return sprintf(
+			'<strong>Fehler:</strong> Benutzername/E-Mail oder Passwort ist falsch. <a href="%s">Passwort vergessen?</a>',
+			esc_url( wp_lostpassword_url() )
+		);
+	}
+
+	/**
+	 * Fehlversuch.
+	 *
+	 * @param string         $username Benutzer.
+	 * @param \WP_Error|null $error    Fehler.
+	 */
+	public function login_failed( $username, $error = null ) {
+		if ( $error instanceof \WP_Error && $error->get_error_code() === 'fgs_locked' ) {
+			return;
+		}
+		Log::add( 'login_failed', 'Fehlgeschlagene Anmeldung', array( 'severity' => Log::INFO, 'user_id' => 0, 'username' => $username ) );
+		$this->register_failure( $username );
+	}
+
+	/**
+	 * Erfolg.
+	 *
+	 * @param string   $login Login.
+	 * @param \WP_User $user  Benutzer.
+	 */
+	public function login_success( $login, $user ) {
+		if ( Two_Factor::instance()->is_intercepting() ) {
+			return; // Wird nach 2FA protokolliert.
+		}
+		Blocklist::reset( 'lf:' . IP::get() );
+		Log::add( 'login_success', 'Angemeldet', array( 'user_id' => $user->ID, 'username' => $login ) );
+	}
+
+	/**
+	 * login_errors-Filter.
+	 *
+	 * @param string $html HTML.
+	 * @return string
+	 */
+	public function generic_login_errors( $html ) {
+		global $errors;
+		if ( $errors instanceof \WP_Error && array_intersect( $errors->get_error_codes(), array( 'invalid_username', 'incorrect_password', 'invalid_email' ) ) ) {
+			return $this->generic_message();
+		}
+		return $html;
+	}
+
+	/**
+	 * X-Pingback-Header entfernen.
+	 *
+	 * @param array $headers Header.
+	 * @return array
+	 */
+	public function remove_pingback_header( $headers ) {
+		unset( $headers['X-Pingback'] );
+		return $headers;
+	}
+
+	/**
+	 * Gefährliche XML-RPC-Methoden entfernen.
+	 *
+	 * @param array $methods Methoden.
+	 * @return array
+	 */
+	public function strip_xmlrpc_methods( $methods ) {
+		unset( $methods['system.multicall'], $methods['pingback.ping'], $methods['pingback.extensions.getPingbacks'], $methods['system.listMethods'] );
+		return $methods;
+	}
+
+	/**
+	 * ?author=N blockieren.
+	 */
+	public function block_author_scan() {
+		if ( is_user_logged_in() || is_admin() ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( isset( $_REQUEST['author'] ) && preg_match( '/\d/', (string) wp_unslash( $_REQUEST['author'] ) ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			Log::add( 'user_enum_blocked', 'Autor-Scan (?author=) abgewiesen', array( 'severity' => Log::INFO, 'user_id' => 0 ) );
+			wp_safe_redirect( home_url( '/' ), 301 );
+			exit;
+		}
+	}
+
+	/**
+	 * /wp/v2/users nur für berechtigte Benutzer.
+	 *
+	 * @param mixed            $result  Ergebnis.
+	 * @param \WP_REST_Server  $server  Server.
+	 * @param \WP_REST_Request $request Anfrage.
+	 * @return mixed
+	 */
+	public function block_rest_users( $result, $server, $request ) {
+		$route = $request->get_route();
+		if ( preg_match( '#^/wp/v2/users(?:/|$)#', $route ) && ! current_user_can( 'list_users' ) ) {
+			if ( preg_match( '#^/wp/v2/users/me#', $route ) && is_user_logged_in() ) {
+				return $result;
+			}
+			Log::add( 'user_enum_blocked', 'REST-Benutzerliste abgewiesen', array( 'severity' => Log::INFO ) );
+			return new \WP_Error( 'rest_forbidden', 'Nicht erlaubt.', array( 'status' => is_user_logged_in() ? 403 : 401 ) );
+		}
+		return $result;
+	}
+
+	/**
+	 * Autorname aus oEmbed entfernen.
+	 *
+	 * @param array $data Daten.
+	 * @return array
+	 */
+	public function strip_oembed_author( $data ) {
+		unset( $data['author_name'], $data['author_url'] );
+		return $data;
+	}
+
+	/**
+	 * Mindestlänge für privilegierte Konten (Profil).
+	 *
+	 * @param \WP_Error $errors Fehler.
+	 * @param bool      $update Update.
+	 * @param \stdClass $user   Benutzerdaten.
+	 */
+	public function password_policy_profile( $errors, $update, $user ) {
+		if ( empty( $user->user_pass ) ) {
+			return;
+		}
+		$roles = array();
+		if ( ! empty( $user->role ) ) {
+			$roles[] = $user->role;
+		} elseif ( ! empty( $user->ID ) ) {
+			$roles = (array) get_userdata( $user->ID )->roles;
+		}
+		$this->check_password( $errors, $user->user_pass, $roles );
+	}
+
+	/**
+	 * Mindestlänge beim Zurücksetzen.
+	 *
+	 * @param \WP_Error         $errors Fehler.
+	 * @param \WP_User|\WP_Error $user   Benutzer.
+	 */
+	public function password_policy_reset( $errors, $user ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$pass = isset( $_POST['pass1'] ) ? (string) wp_unslash( $_POST['pass1'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( '' === $pass || ! $user instanceof \WP_User ) {
+			return;
+		}
+		$this->check_password( $errors, $pass, (array) $user->roles );
+	}
+
+	/**
+	 * Richtlinie anwenden.
+	 *
+	 * @param \WP_Error $errors Fehler.
+	 * @param string    $pass   Passwort.
+	 * @param array     $roles  Rollen.
+	 */
+	private function check_password( $errors, $pass, array $roles ) {
+		$required = (array) Settings::get( 'tfa_required_roles', array() );
+		if ( ! array_intersect( $roles, $required ) ) {
+			return;
+		}
+		$min = (int) Settings::get( 'password_min_length' );
+		if ( mb_strlen( $pass ) < $min ) {
+			$errors->add( 'fgs_password_short', sprintf( '<strong>Fehler:</strong> Für diese Rolle muss das Passwort mindestens %d Zeichen lang sein.', $min ) );
+			return;
+		}
+		$classes = (int) preg_match( '/[a-z]/', $pass ) + (int) preg_match( '/[A-Z]/', $pass ) + (int) preg_match( '/\d/', $pass ) + (int) preg_match( '/[^a-zA-Z\d]/', $pass );
+		if ( $classes < 3 && mb_strlen( $pass ) < 20 ) {
+			$errors->add( 'fgs_password_weak', '<strong>Fehler:</strong> Das Passwort muss mindestens drei der vier Zeichenarten enthalten (Klein-, Großbuchstaben, Ziffern, Sonderzeichen) oder mindestens 20 Zeichen lang sein.' );
+		}
+	}
+}

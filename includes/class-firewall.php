@@ -1,0 +1,495 @@
+<?php
+/**
+ * Web Application Firewall: Sperrliste, Regel-Engine, Rate-Limit, 404-Flut.
+ *
+ * @package FGShield
+ */
+
+namespace FGShield;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Firewall.
+ */
+class Firewall {
+
+	/**
+	 * Instanz.
+	 *
+	 * @var Firewall|null
+	 */
+	private static $instance = null;
+
+	/**
+	 * Regeln bereits geprüft?
+	 *
+	 * @var bool
+	 */
+	private $inspected = false;
+
+	/**
+	 * Max. Länge pro geprüftem Wert.
+	 */
+	const MAX_VALUE_LENGTH = 16384;
+
+	/**
+	 * Singleton.
+	 *
+	 * @return Firewall
+	 */
+	public static function instance() {
+		if ( null === self::$instance ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	/**
+	 * Sehr früher Teil: Sperrliste. Läuft beim Laden des Plugins.
+	 */
+	public function early() {
+		if ( 'off' === Settings::get( 'waf_mode' ) || $this->is_cli() ) {
+			return;
+		}
+		$ip = IP::get();
+		if ( IP::is_allowlisted( $ip ) ) {
+			return;
+		}
+
+		$block = Blocklist::find( $ip );
+		if ( $block ) {
+			Blocklist::hit( (int) $block['id'] );
+			$retry = (int) $block['expires'] > 0 ? max( 1, (int) $block['expires'] - time() ) : 0;
+			$this->deny( 403, 'Ihre IP-Adresse ist vorübergehend gesperrt.', $retry, 'block:' . $block['reason'] );
+		}
+
+		// Regelprüfung so früh wie möglich, sobald Benutzer-Funktionen verfügbar sind.
+		add_action( 'plugins_loaded', array( $this, 'inspect' ), -100000 );
+	}
+
+	/**
+	 * Hooks für späte Prüfungen.
+	 */
+	public function register() {
+		if ( 'off' === Settings::get( 'waf_mode' ) ) {
+			return;
+		}
+		// Falls early() nicht lief (z. B. Firewall per Konstante deaktiviert) passiert hier nichts.
+		add_action( 'template_redirect', array( $this, 'track_404' ), 1 );
+	}
+
+	/**
+	 * Regel-Engine und Rate-Limit.
+	 */
+	public function inspect() {
+		if ( $this->inspected ) {
+			return;
+		}
+		$this->inspected = true;
+
+		$ip = IP::get();
+		if ( IP::is_allowlisted( $ip ) || $this->is_cli() ) {
+			return;
+		}
+
+		$user_id  = $this->cookie_user_id();
+		$is_admin = $user_id && Settings::get( 'waf_admin_bypass' ) && user_can( $user_id, apply_filters( 'fgs_waf_bypass_capability', 'unfiltered_html' ) );
+
+		// Rate-Limit für anonyme Besucher.
+		if ( ! $user_id && Settings::get( 'rate_limit_enabled' ) ) {
+			$limit = (int) Settings::get( 'rate_limit_rpm' );
+			$count = Blocklist::increment( 'rl:' . $ip, 60 );
+			if ( $count > $limit ) {
+				if ( $count === $limit + 1 ) {
+					Log::add( 'rate_limit', sprintf( '%d Anfragen/Minute überschritten', $limit ), array( 'severity' => Log::WARNING, 'user_id' => 0 ) );
+				}
+				if ( 'protect' === Settings::get( 'waf_mode' ) ) {
+					$this->deny( 429, 'Zu viele Anfragen. Bitte warten Sie einen Moment.', 60, 'rate_limit' );
+				}
+			}
+		}
+
+		if ( $is_admin || $this->path_allowed() ) {
+			return;
+		}
+
+		$hit = $this->evaluate( $this->collect_inputs() );
+		if ( null === $hit ) {
+			return;
+		}
+
+		$this->handle_hit( $hit, $ip );
+	}
+
+	/**
+	 * Treffer behandeln (blockieren oder im Lernmodus protokollieren).
+	 *
+	 * @param array  $hit Treffer.
+	 * @param string $ip  IP.
+	 */
+	private function handle_hit( array $hit, $ip ) {
+		$data = array(
+			'rule'   => $hit['id'],
+			'target' => $hit['target'],
+			'param'  => mb_substr( $hit['param'], 0, 100 ),
+			'match'  => mb_substr( $hit['match'], 0, 200 ),
+			'method' => isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : '',
+			'ua'     => isset( $_SERVER['HTTP_USER_AGENT'] ) ? mb_substr( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ), 0, 200 ) : '',
+		);
+
+		if ( 'learning' === Settings::get( 'waf_mode' ) ) {
+			// Pro IP+Regel höchstens einmal je 10 Minuten protokollieren.
+			if ( 1 === Blocklist::increment( 'learn:' . $ip . ':' . $hit['id'], 600 ) ) {
+				Log::add( 'waf_learn', sprintf( 'Regel %s (%s) würde blockieren', $hit['id'], $hit['desc'] ), array( 'severity' => Log::INFO, 'user_id' => 0, 'data' => $data ) );
+			}
+			return;
+		}
+
+		Log::add( 'waf_block', sprintf( 'Regel %s: %s', $hit['id'], $hit['desc'] ), array( 'severity' => Log::WARNING, 'user_id' => 0, 'data' => $data ) );
+
+		if ( Settings::get( 'waf_autoblock' ) ) {
+			$hits = Blocklist::increment( 'waf:' . $ip, (int) Settings::get( 'waf_autoblock_window' ) );
+			// Scanner-Signaturen und sensible Pfade zählen stärker.
+			$threshold = (int) Settings::get( 'waf_autoblock_hits' );
+			if ( in_array( $hit['group'], array( 'scanner' ), true ) ) {
+				$threshold = 1;
+			}
+			if ( $hits >= $threshold ) {
+				Blocklist::add( $ip, 'waf', (int) Settings::get( 'block_duration' ), 'Automatisch: wiederholte Firewall-Treffer' );
+			}
+		}
+
+		do_action( 'fgs_waf_blocked', $hit, $ip );
+		$this->deny( 403, 'Die Anfrage wurde von der Firewall blockiert.', 0, $hit['id'] );
+	}
+
+	/**
+	 * 404-Flut erkennen (Scanner, die Pfade durchprobieren).
+	 */
+	public function track_404() {
+		if ( ! is_404() || ! Settings::get( 'notfound_limit_enabled' ) || is_user_logged_in() ) {
+			return;
+		}
+		$ip = IP::get();
+		if ( IP::is_allowlisted( $ip ) ) {
+			return;
+		}
+		$path = (string) wp_parse_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '', PHP_URL_PATH ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( preg_match( '/\.(?:jpe?g|png|gif|webp|avif|svg|ico|css|js|map|woff2?|ttf|eot|mp4|webm)$/i', $path ) ) {
+			return; // Fehlende Assets zählen nicht.
+		}
+		$limit = (int) Settings::get( 'notfound_limit' );
+		$count = Blocklist::increment( 'nf:' . $ip, 60 );
+		if ( $count > $limit && 'protect' === Settings::get( 'waf_mode' ) ) {
+			Log::add( 'notfound_flood', sprintf( 'Mehr als %d 404-Fehler pro Minute', $limit ), array( 'severity' => Log::WARNING, 'user_id' => 0 ) );
+			Blocklist::add( $ip, 'notfound', (int) Settings::get( 'block_duration' ), '404-Flut' );
+			Blocklist::reset( 'nf:' . $ip );
+			$this->deny( 403, 'Ihre IP-Adresse wurde vorübergehend gesperrt.', (int) Settings::get( 'block_duration' ), 'notfound' );
+		}
+	}
+
+	/**
+	 * Regelsatz. Jede Regel: id, group, targets, pattern, desc.
+	 *
+	 * Muster sind bewusst eng gefasst, um Fehlalarme in normalen Formularen
+	 * (Kommentare, Bestellnotizen, Suche) zu vermeiden.
+	 *
+	 * @return array
+	 */
+	public static function rules() {
+		$rules = array(
+			// SQL-Injection.
+			array( 'SQLI-001', 'sqli', array( 'query', 'body', 'cookie' ), '/\bunion(?:\s+|\/\*.*?\*\/|\+)+(?:all(?:\s+|\/\*.*?\*\/|\+)+|distinct(?:\s+|\/\*.*?\*\/)+)?select\b/i', 'UNION SELECT' ),
+			array( 'SQLI-002', 'sqli', array( 'query', 'body', 'cookie' ), '/[\'"`)]\s*\)*\s*(?:\bor\b|\band\b|\bxor\b|\|\||&&)\s*\(*\s*(?:\d+|[\'"][^\'"]{0,30}[\'"]|[a-z_]+\s*\(.{0,60}?\)+)\s*(?:=|<>|!=|<=?|>=?|\blike\b)\s*[\'"(]?\s*\w|[\'"]\s*(?:or|and)\s+(?:true|false|not\s+\d)\b/i', 'Boolesche Injektion (OR/AND)' ),
+			array( 'SQLI-003', 'sqli', array( 'query', 'body', 'cookie' ), '/\b(?:sleep|benchmark|pg_sleep)\s*\(\s*\d|\bwaitfor\s+delay\s+[\'"]/i', 'Zeitbasierte Injektion' ),
+			array( 'SQLI-004', 'sqli', array( 'query', 'body', 'cookie' ), '/\binformation_schema\b|\bmysql\.user\b|\bsys\.(?:user|schema)|@@(?:version|datadir|hostname)\b/i', 'Zugriff auf Systemtabellen' ),
+			array( 'SQLI-005', 'sqli', array( 'query', 'body', 'cookie' ), '/\b(?:load_file|extractvalue|updatexml|exp\s*\(\s*~|name_const|geometrycollection)\s*\(|\binto\s+(?:out|dump)file\b/i', 'SQL-Funktionen zur Datenausleitung' ),
+			array( 'SQLI-006', 'sqli', array( 'query', 'body', 'cookie' ), '/;\s*(?:drop|truncate|alter|create)\s+(?:table|database|user)\b|;\s*(?:delete\s+from|insert\s+into|update\s+\w+\s+set)\b/i', 'Gestapelte SQL-Anweisung' ),
+			array( 'SQLI-007', 'sqli', array( 'query', 'cookie' ), '/\border\s+by\s+\d+\s*(?:--|#|\/\*)|\/\*!\d{0,5}|[\'"]\s*(?:--\s|#|\/\*)\s*$/i', 'SQL-Kommentar-Terminierung' ),
+			array( 'SQLI-008', 'sqli', array( 'query', 'body', 'cookie' ), '/\(\s*select\b[\s\S]{0,300}?\bfrom\b|\b(?:group_)?concat(?:_ws)?\s*\(|\bchar\s*\(\s*\d+\s*(?:,\s*\d+\s*){2,}\)/i', 'Verschachteltes SELECT / CONCAT' ),
+
+			// Cross-Site-Scripting.
+			array( 'XSS-001', 'xss', array( 'query', 'body', 'path' ), '/<\s*\/?\s*script\b/i', 'Script-Tag' ),
+			array( 'XSS-002', 'xss', array( 'query', 'body', 'path' ), '/<[a-z][^>]*?[\s\/"\']on[a-z]{3,}\s*=/i', 'Event-Handler in HTML-Tag' ),
+			array( 'XSS-003', 'xss', array( 'query', 'body' ), '/(?:java|vb)script\s*:|data\s*:\s*text\/html/i', 'JavaScript-/Data-URI' ),
+			array( 'XSS-004', 'xss', array( 'query', 'body', 'path' ), '/<\s*(?:iframe|frame|object|embed|applet|base|meta|svg|math|form|isindex|template)\b/i', 'Gefährliches HTML-Element' ),
+			array( 'XSS-005', 'xss', array( 'query', 'body' ), '/\b(?:alert|prompt|confirm)\s*\(\s*(?:\d|[\'"`]|document|window)|\bdocument\s*\.\s*(?:cookie|domain|write)\b|\bwindow\s*\.\s*location\s*=|\bfromcharcode\s*\(/i', 'JavaScript-Payload' ),
+			array( 'XSS-006', 'xss', array( 'query' ), '/[\'"]\s*on[a-z]{3,}\s*=|[\'"]\s*(?:style|srcdoc|formaction)\s*=/i', 'Attribut-Ausbruch' ),
+
+			// Local/Remote File Inclusion, Path Traversal.
+			array( 'LFI-001', 'lfi', array( 'query', 'body', 'cookie', 'path' ), '/(?:\.\.[\/\\\\]){2,}|(?:^|[\/\\\\=])\.\.[\/\\\\](?:etc|proc|var|usr|windows|boot|wp-config|wp-admin|wp-includes)\b/i', 'Verzeichnis-Traversal' ),
+			array( 'LFI-002', 'lfi', array( 'query', 'body', 'cookie' ), '/\/etc\/(?:passwd|shadow|group|hosts|issue)\b|\/proc\/self\/(?:environ|cmdline|fd)|\b(?:boot|win)\.ini\b|c:\\\\windows\\\\/i', 'Zugriff auf Systemdateien' ),
+			array( 'LFI-003', 'lfi', array( 'query', 'body', 'cookie' ), '/\b(?:php|phar|zip|expect|glob|input|data|file|zlib|compress\.zlib|ogg|rar|ssh2)\s*:\/\//i', 'Gefährlicher Stream-Wrapper' ),
+			array( 'LFI-004', 'lfi', array( 'query', 'cookie' ), '/\bwp-config\.php\b|\.htaccess\b|\.htpasswd\b/i', 'Zugriff auf Konfigurationsdateien' ),
+			array( 'LFI-005', 'lfi', array( 'query', 'body', 'cookie', 'path' ), '/\x00/', 'Null-Byte' ),
+			array( 'RFI-001', 'lfi', array( 'query' ), '/^(?:https?|ftp):\/\/[^?#\s]+\?+$/i', 'Remote File Inclusion' ),
+
+			// Remote Code Execution / Injection.
+			array( 'RCE-001', 'rce', array( 'query', 'body', 'cookie' ), '/<\?(?:php\b|=)|\b(?:eval|assert|passthru|shell_exec|popen|proc_open|pcntl_exec|base64_decode|gzinflate|gzuncompress|str_rot13|create_function|call_user_func(?:_array)?|preg_replace|system|exec|phpinfo)\s*\(\s*(?:\$|[\'"]|base64|gz|str_rot|\$_|\)|chr\()/i', 'PHP-Code-Injektion' ),
+			array( 'RCE-002', 'rce', array( 'query', 'body', 'cookie' ), '/(?:;|\|\|?|&&|`|\$\()\s*(?:wget|curl|nc|ncat|netcat|bash|sh|zsh|python[23]?|perl|ruby|php|chmod|chown|rm|cat|ls|uname|whoami|id)\b(?:\s+(?:-|\/|https?:|\$|[\'"`.~])|\s*(?:[;|&`)]|$))/i', 'Shell-Befehlsinjektion' ),
+			array( 'RCE-003', 'rce', array( 'query', 'body', 'cookie', 'ua' ), '/\$\{\s*(?:jndi|env|sys|lower|upper|::-)[:\s]/i', 'Log4Shell/JNDI-Lookup' ),
+			array( 'RCE-004', 'rce', array( 'query', 'body', 'cookie' ), '/\bO:\d+:"[a-z_\\\\][\w\\\\]*":\d+:\{|\bC:\d+:"[a-z_\\\\]/i', 'PHP-Objekt-Deserialisierung' ),
+			array( 'RCE-005', 'rce', array( 'ua' ), '/\(\)\s*\{\s*:;\s*\};|<\?php|\b(?:eval|base64_decode)\s*\(/i', 'Shellshock/Code im User-Agent' ),
+
+			// Scanner und Angriffswerkzeuge.
+			array( 'SCAN-001', 'scanner', array( 'ua' ), '/\b(?:sqlmap|nikto|wpscan|acunetix|nessus|openvas|nmap|masscan|zgrab|nuclei|dirbuster|gobuster|feroxbuster|ffuf|wfuzz|w3af|havij|jorgee|fimap|commix|xsstrike|arachni|skipfish|whatweb|morfeus|zmeu|paros|webinspect|appscan|netsparker|metasploit|hydra|brutus)\b/i', 'Bekanntes Angriffswerkzeug' ),
+
+			// Sensible Pfade (wenn die Anfrage bis WordPress durchgereicht wird).
+			array( 'PATH-001', 'sensitive', array( 'path' ), '/\/\.(?:env|git|svn|hg|bzr|DS_Store|aws|ssh|docker|vscode|idea)(?:\/|$|\.)|\/\.ht(?:access|passwd)$/i', 'Versteckte Konfigurationsdateien' ),
+			array( 'PATH-002', 'sensitive', array( 'path' ), '/wp-config\.(?:php)?[._~-]?(?:bak|old|orig|save|swp|swo|txt|dist|backup|copy|zip|tar|gz|\d+)$|\/(?:backup|dump|db|database|site|www)[^\/]*\.(?:sql|sql\.gz|tar\.gz|tgz|zip|7z|bak)$/i', 'Backup-/Konfigurationsdatei' ),
+			array( 'PATH-003', 'sensitive', array( 'path' ), '/\/(?:phpmyadmin|pma|myadmin|adminer|mysqladmin|sqlmanager|cgi-bin|vendor\/phpunit|phpunit|\.well-known\/[^\/]*\.php|xmlrpc\.php\.|wp-content\/debug\.log|server-status|elmah\.axd|actuator)(?:\/|$)/i', 'Scanner-Pfad' ),
+			array( 'PATH-004', 'sensitive', array( 'path' ), '/\/wp-content\/(?:uploads|cache|upgrade)\/.*\.(?:php\d?|phtml|phar|pht|shtml|cgi|pl|py|sh)$/i', 'Skriptausführung im Upload-Verzeichnis' ),
+			array( 'PATH-005', 'sensitive', array( 'path' ), '/\.(?:aspx?|jsp|jspa|do|action|cfm|ashx)$/i', 'Fremde Server-Technologie (Scanner)' ),
+		);
+
+		$out = array();
+		foreach ( $rules as $r ) {
+			$out[] = array(
+				'id'      => $r[0],
+				'group'   => $r[1],
+				'targets' => $r[2],
+				'pattern' => $r[3],
+				'desc'    => $r[4],
+			);
+		}
+		return apply_filters( 'fgs_waf_rules', $out );
+	}
+
+	/**
+	 * Prüft gesammelte Eingaben gegen die aktiven Regeln.
+	 *
+	 * @param array $inputs target => [ param => value ].
+	 * @return array|null Treffer.
+	 */
+	public function evaluate( array $inputs ) {
+		$disabled = array_map( 'strtoupper', Settings::lines( 'waf_disabled_rules' ) );
+		$groups   = array(
+			'sqli'      => Settings::get( 'waf_sqli' ),
+			'xss'       => Settings::get( 'waf_xss' ),
+			'lfi'       => Settings::get( 'waf_lfi' ),
+			'rce'       => Settings::get( 'waf_rce' ),
+			'scanner'   => Settings::get( 'waf_scanner' ),
+			'sensitive' => Settings::get( 'waf_sensitive' ),
+		);
+
+		foreach ( self::rules() as $rule ) {
+			if ( empty( $groups[ $rule['group'] ] ) || in_array( $rule['id'], $disabled, true ) ) {
+				continue;
+			}
+			foreach ( $rule['targets'] as $target ) {
+				if ( empty( $inputs[ $target ] ) ) {
+					continue;
+				}
+				foreach ( $inputs[ $target ] as $param => $value ) {
+					if ( '' === $value ) {
+						continue;
+					}
+					if ( preg_match( $rule['pattern'], $value, $m ) ) {
+						return array(
+							'id'     => $rule['id'],
+							'group'  => $rule['group'],
+							'desc'   => $rule['desc'],
+							'target' => $target,
+							'param'  => (string) $param,
+							'match'  => $m[0],
+						);
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Sammelt und normalisiert die Request-Daten.
+	 *
+	 * @return array
+	 */
+	public function collect_inputs() {
+		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+		$path = (string) strtok( $uri, '?' );
+
+		$inputs = array(
+			'path'   => array( 'path' => self::normalize( $path ) ),
+			'query'  => array(),
+			'body'   => array(),
+			'cookie' => array(),
+			'ua'     => array( 'ua' => isset( $_SERVER['HTTP_USER_AGENT'] ) ? self::normalize( (string) $_SERVER['HTTP_USER_AGENT'] ) : '' ),
+		);
+
+		$this->flatten( $_GET, 'query', $inputs['query'] );
+		// Roh-Querystring zusätzlich prüfen (fängt doppelt kodierte Payloads und Parameter-Namen).
+		if ( ! empty( $_SERVER['QUERY_STRING'] ) ) {
+			$inputs['query']['QUERY_STRING'] = self::normalize( urldecode( (string) $_SERVER['QUERY_STRING'] ) );
+		}
+
+		$this->flatten( $_POST, 'body', $inputs['body'] );
+
+		// JSON-Bodies (REST-API, Store-API).
+		$ctype = isset( $_SERVER['CONTENT_TYPE'] ) ? strtolower( (string) $_SERVER['CONTENT_TYPE'] ) : '';
+		$len   = isset( $_SERVER['CONTENT_LENGTH'] ) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
+		if ( empty( $_POST ) && false !== strpos( $ctype, 'json' ) && $len > 0 && $len <= 1048576 ) {
+			$raw  = file_get_contents( 'php://input' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			$json = json_decode( (string) $raw, true );
+			if ( is_array( $json ) ) {
+				$this->flatten( $json, 'body', $inputs['body'] );
+			}
+		}
+
+		foreach ( $_COOKIE as $name => $value ) {
+			// WordPress-/WooCommerce-eigene Cookies sind signiert bzw. unkritisch.
+			if ( preg_match( '/^(?:wordpress_|wp-settings|wp_woocommerce_session_|woocommerce_|wp_lang|comment_author|fgs_)/', (string) $name ) ) {
+				continue;
+			}
+			if ( is_scalar( $value ) ) {
+				$inputs['cookie'][ (string) $name ] = self::normalize( (string) $value );
+			}
+		}
+		// phpcs:enable
+
+		return $inputs;
+	}
+
+	/**
+	 * Mehrdimensionale Arrays flach machen (Schlüssel werden mitgeprüft).
+	 *
+	 * @param mixed  $data   Daten.
+	 * @param string $prefix Präfix.
+	 * @param array  $out    Ziel.
+	 * @param int    $depth  Tiefe.
+	 */
+	private function flatten( $data, $prefix, array &$out, $depth = 0 ) {
+		if ( $depth > 8 || count( $out ) > 1000 ) {
+			return;
+		}
+		foreach ( (array) $data as $key => $value ) {
+			// Passwortfelder nie prüfen (beliebige Sonderzeichen sind dort legitim).
+			if ( is_string( $key ) && preg_match( '/^(?:pwd|pass\d*|.*password.*)$/i', $key ) ) {
+				continue;
+			}
+			$name = $prefix . '[' . $key . ']';
+			if ( is_array( $value ) ) {
+				$this->flatten( $value, $name, $out, $depth + 1 );
+			} elseif ( is_scalar( $value ) ) {
+				$out[ $name ] = self::normalize( (string) $value );
+			}
+			if ( ! is_int( $key ) && '' !== $key ) {
+				$out[ $name . '#key' ] = self::normalize( (string) $key );
+			}
+		}
+	}
+
+	/**
+	 * Normalisierung gegen Umgehung (Mehrfach-Kodierung, Entities, Kommentare).
+	 *
+	 * @param string $value Wert.
+	 * @return string
+	 */
+	public static function normalize( $value ) {
+		if ( strlen( $value ) > self::MAX_VALUE_LENGTH ) {
+			$value = substr( $value, 0, self::MAX_VALUE_LENGTH );
+		}
+		// Bis zu dreifaches URL-Decoding.
+		for ( $i = 0; $i < 3; $i++ ) {
+			$decoded = rawurldecode( $value );
+			if ( $decoded === $value ) {
+				break;
+			}
+			$value = $decoded;
+		}
+		if ( false !== strpos( $value, '&' ) ) {
+			$value = html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		}
+		// Unicode-Escapes (\u003c) auflösen.
+		if ( false !== stripos( $value, '\\u' ) ) {
+			$value = preg_replace_callback(
+				'/\\\\u([0-9a-f]{4})/i',
+				static function ( $m ) {
+					return mb_convert_encoding( pack( 'H*', $m[1] ), 'UTF-8', 'UCS-2BE' );
+				},
+				$value
+			);
+		}
+		// SQL-Inline-Kommentare zwischen Schlüsselwörtern entfernen: UN/**/ION → UNION.
+		if ( false !== strpos( $value, '/*' ) ) {
+			$value = preg_replace( '/\/\*(?!!).*?\*\//s', ' ', $value );
+		}
+		return (string) $value;
+	}
+
+	/**
+	 * Pfad-Ausnahmen (z. B. Zahlungsanbieter-Webhooks).
+	 *
+	 * @return bool
+	 */
+	private function path_allowed() {
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		foreach ( Settings::lines( 'waf_allow_paths' ) as $prefix ) {
+			if ( '' !== $prefix && 0 === strpos( $uri, $prefix ) ) {
+				return true;
+			}
+		}
+		return (bool) apply_filters( 'fgs_waf_skip_request', false, $uri );
+	}
+
+	/**
+	 * Benutzer-ID aus Login-Cookie, ohne den aktuellen Benutzer global zu setzen.
+	 *
+	 * @return int
+	 */
+	private function cookie_user_id() {
+		if ( ! function_exists( 'wp_validate_auth_cookie' ) || ! defined( 'LOGGED_IN_COOKIE' ) ) {
+			return 0;
+		}
+		if ( empty( $_COOKIE[ LOGGED_IN_COOKIE ] ) ) {
+			return 0;
+		}
+		$id = wp_validate_auth_cookie( '', 'logged_in' );
+		return $id ? (int) $id : 0;
+	}
+
+	/**
+	 * CLI/Cron ausnehmen.
+	 *
+	 * @return bool
+	 */
+	private function is_cli() {
+		return 'cli' === PHP_SAPI || ( defined( 'WP_CLI' ) && WP_CLI );
+	}
+
+	/**
+	 * Anfrage abweisen.
+	 *
+	 * @param int    $status HTTP-Status.
+	 * @param string $text   Meldung.
+	 * @param int    $retry  Retry-After in Sekunden.
+	 * @param string $ref    Referenz für Support.
+	 */
+	public function deny( $status, $text, $retry = 0, $ref = '' ) {
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
+		if ( ! headers_sent() ) {
+			status_header( $status );
+			nocache_headers();
+			header( 'Content-Type: text/html; charset=utf-8' );
+			header( 'X-Robots-Tag: noindex, nofollow' );
+			if ( $retry > 0 ) {
+				header( 'Retry-After: ' . (int) $retry );
+			}
+		}
+		$code  = strtoupper( substr( hash( 'sha256', $ref . '|' . IP::get() . '|' . gmdate( 'YmdH' ) ), 0, 10 ) );
+		$title = 429 === $status ? 'Zu viele Anfragen' : 'Zugriff verweigert';
+		$host  = isset( $_SERVER['HTTP_HOST'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) : '';
+		printf(
+			'<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>%1$s</title><style>body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f5f7;color:#1d2327;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}main{background:#fff;max-width:480px;margin:24px;padding:32px;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.08)}h1{font-size:22px;margin:0 0 12px}code{background:#f0f0f1;padding:2px 6px;border-radius:4px}small{color:#646970}</style></head><body><main><h1>%1$s</h1><p>%2$s</p><p><small>Wenn Sie glauben, dass dies ein Fehler ist, wenden Sie sich an den Betreiber von %3$s und nennen Sie diesen Code: <code>%4$s</code></small></p></main></body></html>',
+			esc_html( $title ),
+			esc_html( $text ),
+			esc_html( $host ),
+			esc_html( $code )
+		);
+		exit;
+	}
+}
