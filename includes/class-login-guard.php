@@ -265,8 +265,8 @@ class Login_Guard {
 		if ( is_user_logged_in() || is_admin() ) {
 			return;
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( isset( $_REQUEST['author'] ) && preg_match( '/\d/', (string) wp_unslash( $_REQUEST['author'] ) ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nur Erkennung eines Scan-Musters, keine Zustandsänderung.
+		if ( isset( $_REQUEST['author'] ) && preg_match( '/\d/', (string) wp_unslash( $_REQUEST['author'] ) ) ) {
 			Log::add( 'user_enum_blocked', 'Autor-Scan (?author=) abgewiesen', array( 'severity' => Log::INFO, 'user_id' => 0 ) );
 			wp_safe_redirect( home_url( '/' ), 301 );
 			exit;
@@ -331,8 +331,8 @@ class Login_Guard {
 	 * @param \WP_User|\WP_Error $user   Benutzer.
 	 */
 	public function password_policy_reset( $errors, $user ) {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing
-		$pass = isset( $_POST['pass1'] ) ? (string) wp_unslash( $_POST['pass1'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Formular ist durch den Reset-Schlüssel von WordPress geschützt; Passwörter dürfen nicht verändert werden.
+		$pass = isset( $_POST['pass1'] ) ? (string) wp_unslash( $_POST['pass1'] ) : '';
 		if ( '' === $pass || ! $user instanceof \WP_User ) {
 			return;
 		}

@@ -708,7 +708,11 @@ class Admin {
 		foreach ( Log::labels() as $k => $l ) {
 			printf( '<option value="%s" %s>%s</option>', esc_attr( $k ), selected( $args['event'], $k, false ), esc_html( $l ) );
 		}
-		echo '</select> <select name="severity"><option value="0">Alle Stufen</option><option value="2" ' . selected( $args['severity'], 2, false ) . '>Ab Warnung</option><option value="3" ' . selected( $args['severity'], 3, false ) . '>Nur kritisch</option></select> ';
+		echo '</select> <select name="severity">';
+		foreach ( array( 0 => 'Alle Stufen', 2 => 'Ab Warnung', 3 => 'Nur kritisch' ) as $level => $level_label ) {
+			printf( '<option value="%d"%s>%s</option>', (int) $level, $level === (int) $args['severity'] ? ' selected' : '', esc_html( $level_label ) );
+		}
+		echo '</select> ';
 		printf( '<input type="text" name="ip" value="%s" placeholder="IP" class="fgs-ip-input"> <input type="search" name="s" value="%s" placeholder="Suche (Benutzer, Text, URL)"> ', esc_attr( $args['ip'] ), esc_attr( $args['search'] ) );
 		echo '<button class="button">Filtern</button> <a class="button" href="' . esc_url( $this->url( 'log' ) ) . '">Zurücksetzen</a></form>';
 
@@ -716,14 +720,15 @@ class Admin {
 
 		$pages = (int) ceil( $result['total'] / $args['per_page'] );
 		if ( $pages > 1 ) {
-			echo '<div class="tablenav"><div class="tablenav-pages">' . paginate_links( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			$links = paginate_links(
 				array(
-					'base'    => add_query_arg( 'paged', '%#%' ),
+					'base'    => $this->url( 'log', array_filter( array( 'event' => $args['event'], 'ip' => $args['ip'], 's' => $args['search'], 'severity' => (int) $args['severity'] ) ) ) . '&paged=%#%',
 					'format'  => '',
-					'current' => $args['page'],
+					'current' => absint( $args['page'] ),
 					'total'   => $pages,
 				)
-			) . '</div></div>';
+			);
+			echo '<div class="tablenav"><div class="tablenav-pages">' . wp_kses_post( (string) $links ) . '</div></div>';
 		}
 
 		$post = esc_url( admin_url( 'admin-post.php' ) );
@@ -823,7 +828,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Update-Prüfung erzwingen.
 	 */
 	public function handle_update_check() {
-		$this->verify( 'fgs_update_check' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_update_check' );
 		Updater::instance()->flush_cache();
 		$release = Updater::instance()->latest( true );
 		delete_site_transient( 'update_plugins' );
@@ -849,6 +855,15 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	}
 
 	/**
+	 * Nur Rechteprüfung (Nonce folgt direkt im Handler per check_admin_referer()).
+	 */
+	private function require_cap() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( 'Keine Berechtigung.', 403 );
+		}
+	}
+
+	/**
 	 * Zurück.
 	 *
 	 * @param string $tab Tab.
@@ -862,7 +877,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Einstellungen speichern.
 	 */
 	public function handle_save() {
-		$this->verify( 'fgs_save' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_save' );
 		$tab    = isset( $_POST['tab'] ) ? sanitize_key( wp_unslash( $_POST['tab'] ) ) : '';
 		$input  = isset( $_POST['fgs'] ) && is_array( $_POST['fgs'] ) ? wp_unslash( $_POST['fgs'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$values = array();
@@ -933,7 +949,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * IP sperren.
 	 */
 	public function handle_block_add() {
-		$this->verify( 'fgs_block_add' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_block_add' );
 		$ip       = isset( $_POST['ip'] ) ? sanitize_text_field( wp_unslash( $_POST['ip'] ) ) : '';
 		$duration = isset( $_POST['duration'] ) ? (int) $_POST['duration'] : 0;
 		$note     = isset( $_POST['note'] ) ? sanitize_text_field( wp_unslash( $_POST['note'] ) ) : '';
@@ -953,7 +970,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Entsperren.
 	 */
 	public function handle_block_remove() {
-		$this->verify( 'fgs_block_remove' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_block_remove' );
 		Blocklist::remove( isset( $_POST['id'] ) ? (int) $_POST['id'] : 0 );
 		$this->flash( 'Sperre aufgehoben.' );
 		$this->back( 'blocks' );
@@ -963,7 +981,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Eigene IP erlauben.
 	 */
 	public function handle_allow_self() {
-		$this->verify( 'fgs_allow_self' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_allow_self' );
 		$list   = Settings::lines( 'ip_allowlist' );
 		$list[] = IP::get() . ' # ' . wp_get_current_user()->user_login . ' ' . wp_date( 'd.m.Y' );
 		Settings::update( array( 'ip_allowlist' => implode( "\n", array_unique( $list ) ) ) );
@@ -976,7 +995,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * .htaccess-Aktionen.
 	 */
 	public function handle_htaccess() {
-		$this->verify( 'fgs_htaccess' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_htaccess' );
 		$do   = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
 		$file = isset( $_POST['file'] ) ? sanitize_key( wp_unslash( $_POST['file'] ) ) : '';
 		switch ( $do ) {
@@ -999,7 +1019,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * MU-Loader.
 	 */
 	public function handle_mu() {
-		$this->verify( 'fgs_mu' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_mu' );
 		$do     = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
 		$target = WPMU_PLUGIN_DIR . '/fg-shield-loader.php';
 		if ( 'install' === $do ) {
@@ -1021,7 +1042,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Export.
 	 */
 	public function handle_export() {
-		$this->verify( 'fgs_export' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_export' );
 		nocache_headers();
 		header( 'Content-Type: application/json; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="fg-shield-' . sanitize_file_name( wp_parse_url( home_url(), PHP_URL_HOST ) ) . '-' . gmdate( 'Ymd' ) . '.json"' );
@@ -1033,7 +1055,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Import.
 	 */
 	public function handle_import() {
-		$this->verify( 'fgs_import' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_import' );
 		$tmp  = isset( $_FILES['file']['tmp_name'] ) ? (string) $_FILES['file']['tmp_name'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		$json = ( $tmp && is_uploaded_file( $tmp ) && filesize( $tmp ) < 262144 ) ? json_decode( (string) file_get_contents( $tmp ), true ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		if ( ! is_array( $json ) || ( $json['plugin'] ?? '' ) !== 'fg-shield' || ! is_array( $json['settings'] ?? null ) ) {
@@ -1052,7 +1075,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Protokoll als CSV.
 	 */
 	public function handle_log_export() {
-		$this->verify( 'fgs_log_export' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_log_export' );
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="fg-shield-log-' . gmdate( 'Ymd-His' ) . '.csv"' );
@@ -1085,7 +1109,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Protokoll leeren.
 	 */
 	public function handle_log_clear() {
-		$this->verify( 'fgs_log_clear' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_log_clear' );
 		global $wpdb;
 		$wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}fgs_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		Log::add( 'settings_changed', 'Protokoll geleert', array( 'severity' => Log::WARNING ) );
@@ -1097,7 +1122,8 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	 * Testmail.
 	 */
 	public function handle_test_mail() {
-		$this->verify( 'fgs_test_mail' );
+		$this->require_cap();
+		check_admin_referer( 'fgs_test_mail' );
 		$ok = wp_mail( wp_get_current_user()->user_email, '[FG Shield] Testmail', "Der E-Mail-Versand funktioniert.\n\n" . home_url() );
 		$this->flash( $ok ? 'Testmail gesendet – bitte Posteingang (und Spam) prüfen.' : 'wp_mail() meldet einen Fehler. Bitte SMTP konfigurieren.', $ok ? 'success' : 'error' );
 		$this->back( 'tools' );

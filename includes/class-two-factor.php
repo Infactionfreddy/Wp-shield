@@ -238,7 +238,7 @@ class Two_Factor {
 			$redirect = (string) wp_unslash( $_REQUEST['redirect_to'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		} elseif ( ! empty( $_POST['redirect'] ) ) { // WooCommerce.
 			$redirect = (string) wp_unslash( $_POST['redirect'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		} elseif ( false === strpos( isset( $_SERVER['SCRIPT_NAME'] ) ? (string) $_SERVER['SCRIPT_NAME'] : '', 'wp-login.php' ) ) {
+		} elseif ( false === strpos( isset( $_SERVER['SCRIPT_NAME'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SCRIPT_NAME'] ) ) : '', 'wp-login.php' ) ) {
 			$redirect = (string) wp_get_referer();
 		}
 		// phpcs:enable
@@ -330,7 +330,7 @@ class Two_Factor {
 	 * @return array|null [token, data]
 	 */
 	public function load_pending() {
-		$token = isset( $_COOKIE[ self::PENDING_COOKIE ] ) ? preg_replace( '/[^a-f0-9]/', '', (string) $_COOKIE[ self::PENDING_COOKIE ] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$token = isset( $_COOKIE[ self::PENDING_COOKIE ] ) ? preg_replace( '/[^a-f0-9]/', '', (string) wp_unslash( $_COOKIE[ self::PENDING_COOKIE ] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- per Regex auf Hex reduziert.
 		if ( 64 !== strlen( $token ) ) {
 			return null;
 		}
@@ -447,7 +447,8 @@ class Two_Factor {
 		$error   = null;
 		$message = '';
 
-		if ( 'POST' === ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- eigene, an das Pending-Token gebundene HMAC-Nonce (form_nonce), geprüft mit hash_equals().
+		if ( 'post' === ( isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : '' ) ) {
 			$nonce = isset( $_POST['_fgs_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_fgs_nonce'] ) ) : '';
 			if ( ! hash_equals( $this->form_nonce( $token ), $nonce ) ) {
 				$error = new \WP_Error( 'fgs_nonce', 'Sitzung abgelaufen. Bitte erneut versuchen.' );
@@ -496,6 +497,7 @@ class Two_Factor {
 			}
 			$this->save_pending( $token, $data );
 		}
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 		$this->render( $token, $data, $user, $error, $message );
 		exit;

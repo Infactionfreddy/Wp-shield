@@ -155,8 +155,9 @@ class Log {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$count_sql = "SELECT COUNT(*) FROM {$table} WHERE {$sql}";
 		$rows_sql  = "SELECT * FROM {$table} WHERE {$sql} ORDER BY id DESC LIMIT %d OFFSET %d";
-		$total     = (int) $wpdb->get_var( $params ? $wpdb->prepare( $count_sql, $params ) : $count_sql );
-		$rows      = $wpdb->get_results( $wpdb->prepare( $rows_sql, array_merge( $params, array( $limit, $off ) ) ), ARRAY_A );
+		// WHERE besteht ausschließlich aus festen Fragmenten mit Platzhaltern; alle Werte laufen über prepare().
+		$total = (int) $wpdb->get_var( $params ? $wpdb->prepare( $count_sql, $params ) : $count_sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$rows  = $wpdb->get_results( $wpdb->prepare( $rows_sql, array_merge( $params, array( $limit, $off ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		// phpcs:enable
 
 		return array(

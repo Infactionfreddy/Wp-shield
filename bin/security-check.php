@@ -172,8 +172,10 @@ foreach ( $files as $file ) {
 	// 2. admin-post-Handler.
 	foreach ( $methods as $name => $info ) {
 		if ( 0 === strpos( $name, 'handle_' ) && false !== strpos( $rel, 'class-admin.php' ) ) {
-			if ( ! preg_match( '/\$this->verify\(\s*\'fgs_/', $info[1] ) ) {
-				fgs_fail( $file, $info[0], "admin-post-Handler $name ohne \$this->verify()" );
+			$has_cap   = preg_match( '/\$this->(verify|require_cap)\(/', $info[1] );
+			$has_nonce = preg_match( '/\$this->verify\(\s*\'fgs_|check_admin_referer\(\s*\'fgs_/', $info[1] );
+			if ( ! $has_cap || ! $has_nonce ) {
+				fgs_fail( $file, $info[0], "admin-post-Handler $name ohne Rechte- und Nonce-Prüfung" );
 			}
 		}
 	}
