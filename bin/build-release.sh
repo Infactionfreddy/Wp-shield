@@ -4,7 +4,12 @@ set -euo pipefail
 V="${1:?Version angeben, z. B. 1.0.0}"
 cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist
-git archive --format=zip --prefix=fg-shield/ -o "dist/fg-shield-$V.zip" HEAD
+# Ausschlüsse hier statt per export-ignore in .gitattributes: GitHubs Tarball (den u. a. OpenSSF
+# Scorecard liest) beachtet export-ignore und verlöre sonst .github/ und SECURITY.md.
+git archive --format=zip --prefix=fg-shield/ -o "dist/fg-shield-$V.zip" HEAD -- . \
+	':!.github' ':!tests' ':!bin' ':!.gitattributes' ':!.gitignore' ':!.semgrepignore' \
+	':!composer.json' ':!composer.lock' ':!phpcs.xml.dist' ':!phpstan.neon.dist' \
+	':!CHANGELOG.md' ':!SECURITY.md' ':!README.md' ':!AUDIT.md'
 php -r '
 $raw = preg_replace( "/\\s+/", "", (string) getenv( "FGS_SIGNING_KEY" ) ); // Zeilenumbrüche/Leerzeichen aus dem Kopieren entfernen.
 $key = base64_decode( $raw, true );
