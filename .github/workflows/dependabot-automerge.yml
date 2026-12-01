@@ -1,0 +1,22 @@
+name: Dependabot Auto-Merge
+
+# Dependabot aktualisiert nur CI-, Dev- und Test-Werkzeuge (nichts davon landet im Plugin-Paket).
+# Auto-Merge greift erst, wenn alle im Ruleset „main schützen“ verlangten Checks grün sind.
+on: pull_request
+
+permissions: {}
+
+jobs:
+  automerge:
+    name: Auto-Merge aktivieren
+    # Autor UND Auslöser müssen Dependabot sein – pusht ein Mensch auf den Branch, passiert nichts.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
