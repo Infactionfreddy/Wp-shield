@@ -186,7 +186,31 @@ class Admin {
 			printf( '<a href="%s" class="nav-tab %s">%s%s</a>', esc_url( $this->url( $key ) ), $tab === $key ? 'nav-tab-active' : '', esc_html( $label ), $badge ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 		echo '</nav><div class="fgs-tab">';
-		call_user_func( array( $this, 'tab_' . $tab ) );
+		switch ( $tab ) {
+			case 'firewall':
+				$this->tab_firewall();
+				break;
+			case 'login':
+				$this->tab_login();
+				break;
+			case 'htaccess':
+				$this->tab_htaccess();
+				break;
+			case 'hardening':
+				$this->tab_hardening();
+				break;
+			case 'blocks':
+				$this->tab_blocks();
+				break;
+			case 'log':
+				$this->tab_log();
+				break;
+			case 'tools':
+				$this->tab_tools();
+				break;
+			default:
+				$this->tab_dashboard();
+		}
 		echo '</div></div>';
 	}
 
@@ -728,6 +752,7 @@ class Admin {
 					'total'   => $pages,
 				)
 			);
+			// nosemgrep: php.lang.security.injection.echoed-request.echoed-request -- paginate_links() escaped URLs selbst, wp_kses_post() bereinigt zusätzlich.
 			echo '<div class="tablenav"><div class="tablenav-pages">' . wp_kses_post( (string) $links ) . '</div></div>';
 		}
 
@@ -841,18 +866,6 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	/* =====================================================================
 	 * Aktionen
 	 * =================================================================== */
-
-	/**
-	 * Gemeinsame Prüfung.
-	 *
-	 * @param string $nonce Aktion.
-	 */
-	private function verify( $nonce ) {
-		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( 'Keine Berechtigung.', 403 );
-		}
-		check_admin_referer( $nonce );
-	}
 
 	/**
 	 * Nur Rechteprüfung (Nonce folgt direkt im Handler per check_admin_referer()).

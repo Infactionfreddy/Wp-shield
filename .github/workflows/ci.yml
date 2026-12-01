@@ -107,7 +107,8 @@ jobs:
           docker exec wp apache2ctl graceful || true
           docker exec wp sh -c "curl -sSfo /usr/local/bin/wp https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && chmod +x /usr/local/bin/wp"
           for i in $(seq 1 60); do docker exec wp wp --allow-root db check >/dev/null 2>&1 && break; sleep 2; done
-          docker exec wp chown -R www-data:www-data /var/www/html/wp-content
+          # Plugin ist schreibgeschützt eingebunden → beim Rechte-Setzen auslassen.
+          docker exec wp find /var/www/html/wp-content -path /var/www/html/wp-content/plugins/fg-shield -prune -o -exec chown www-data:www-data {} +
           docker exec -u www-data wp wp core install --url=http://localhost:8088 --title="FG Shield CI" --admin_user=freddy --admin_password='Test-Passwort-2026!' --admin_email=freddy@example.de --skip-email
           docker exec -u www-data wp wp plugin activate fg-shield
           curl -sf -o /dev/null http://localhost:8088/ && echo "WordPress läuft"

@@ -287,7 +287,7 @@ class Updater {
 		if ( ! function_exists( 'download_url' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 		}
-		if ( $upgrader && isset( $upgrader->skin ) ) {
+		if ( $upgrader instanceof \WP_Upgrader ) {
 			$upgrader->skin->feedback( 'FG Shield: Paket wird heruntergeladen und Signatur geprüft …' );
 		}
 
