@@ -1016,7 +1016,7 @@ class Two_Factor {
 	 * Nach Ablauf der Schonfrist nur noch die Profilseite erlauben.
 	 */
 	public function enforce_setup() {
-		if ( ! is_user_logged_in() || wp_doing_ajax() || ( defined( 'DOING_CRON' ) && DOING_CRON ) ) {
+		if ( ! is_user_logged_in() || wp_doing_ajax() || wp_doing_cron() ) {
 			return;
 		}
 		$user = wp_get_current_user();
