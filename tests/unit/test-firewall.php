@@ -47,6 +47,23 @@ $attacks = array(
 	array( 'path', '/wp-content/uploads/2024/05/shell.php' ),
 	array( 'path', '/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php' ),
 	array( 'path', '/phpmyadmin/' ),
+	// Issue #5: engere SQLI-008/XSS-003 müssen echte Payloads weiter erkennen.
+	array( 'query', '1 AND (SELECT 1 FROM wp_users LIMIT 1)=1' ),
+	array( 'query', '1 or (select count(*) from users)>0' ),
+	array( 'body', "1 and (select password from users where id=1)='a'" ),
+	array( 'query', '(SELECT/**/password/**/FROM/**/users/**/LIMIT/**/1)' ), // ohne LIMIT/WHERE = Satzbau wie normales Englisch (bewusst erlaubt)
+	array( 'query', '-1 union select group_concat(user_login) from wp_users' ),
+	array( 'body', "concat_ws(':',user_login,user_pass)" ),
+	array( 'query', 'javascript:void(0)' ),
+	array( 'query', 'javascript://%0aalert(1)' ),
+	array( 'body', "javascript:eval (location.hash.slice(1))" ),
+	// Umgehungen aus dem Security-Review der engeren Regeln.
+	array( 'query', "1 AND (SELECT password FROM users WHERE (id)=1)='a'" ),
+	array( 'query', "1 and (select password from users)='a'" ),
+	array( 'query', "1 AND (SELECT password FROM users WHERE 'id'='1')" ),
+	array( 'query', 'javascript:void 0' ),
+	array( 'body', "javascript: new Image().src='//x?'+1" ),
+	array( 'query', 'javascript:alert?.(1)' ),
 );
 foreach ( $attacks as $a ) {
 	$hit = $fw->evaluate( inputs( $a[0], $a[1] ) );
@@ -80,6 +97,14 @@ $benign = array(
 	array( 'ua', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' ),
 	array( 'query', 'utm_source=newsletter&utm_medium=email&utm_campaign=gameday' ),
 	array( 'body', 'Ich bin 100% zufrieden & bestelle wieder' ),
+	// Issue #5: Fehlalarme aus Suche und Bestellnotizen.
+	array( 'query', 'Hoodie (select size from the list)' ),
+	array( 'body', 'Shirt (select size(s) from the list where available)' ),
+	array( 'body', 'please select one from the options' ),
+	array( 'body', '(select from menu)' ),
+	array( 'query', 'concat(Hoodie)' ),
+	array( 'query', 'javascript: kurs Trikot' ),
+	array( 'body', 'Javascript: Das Buch für Einsteiger' ),
 );
 foreach ( $benign as $b ) {
 	$hit = $fw->evaluate( inputs( $b[0], $b[1] ) );

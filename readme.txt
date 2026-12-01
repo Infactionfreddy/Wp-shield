@@ -4,7 +4,7 @@ Tags: security, firewall, two-factor, passkeys, webauthn
 Requires at least: 6.2
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 
 Firewall, Brute-Force-Schutz, Zwei-Faktor-Anmeldung (TOTP, E-Mail, Backup-Codes), Passkeys, .htaccess-Kontrolle und Audit-Log für WordPress und WooCommerce. Ohne externe Dienste, ohne Abhängigkeiten.
@@ -57,6 +57,13 @@ Wichtig: Die TOTP-Secrets werden mit einem aus den WordPress-Salts abgeleiteten 
 fgs_waf_rules, fgs_waf_skip_request, fgs_waf_bypass_capability, fgs_ip_allowlisted, fgs_2fa_required, fgs_security_headers, fgs_webauthn_rp_id, fgs_webauthn_origins, fgs_totp_issuer, fgs_htaccess_files, fgs_htaccess_root_rules, fgs_htaccess_uploads_rules, fgs_alert_email, fgs_enqueue_front_passkeys, fgs_protect_loopback
 
 == Changelog ==
+
+= 1.0.2 =
+* Firewall: Fehlalarme bei normalem Text (z. B. "(select size from the list)", "javascript: kurs") behoben.
+* Profil: Passwortbestätigung schlug bei Passwörtern mit ' " \ fehl.
+
+= 1.0.1 =
+* Sicherheitsupdate (Details: CHANGELOG.md).
 
 = 1.0.0 =
 * Erste Version.

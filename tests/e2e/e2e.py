@@ -95,6 +95,12 @@ nonce = re.search(r'id="fgs-profile" data-nonce="([a-f0-9]+)"', p).group(1)
 check('fgs-security' in p and 'Passkey hinzufügen' in p, 'Profilbereich „Sicherheit“ vorhanden')
 code, j = ajax(s, 'fgs_totp_begin', nonce=nonce, password='falsch')
 check(code == 403, 'TOTP-Einrichtung mit falschem Passwort abgelehnt')
+# Passwort mit ' " \ – so gehasht, wie WordPress es beim Setzen über das Profilformular tut (geslasht).
+QPW = 'Zit"at\'s\\Pass-26'
+cli('$p = wp_slash(base64_decode("%s")); $id = username_exists("zitat") ?: wp_create_user("zitat", "x", "zitat@example.de"); wp_set_password($p, $id); FGShield\\Two_Factor::reset_user($id);' % base64.b64encode(QPW.encode()).decode())
+sq = session(); login(sq, 'zitat', QPW)
+nq = re.search(r'id="fgs-profile" data-nonce="([a-f0-9]+)"', sq.get(B + '/wp-admin/profile.php').text)
+check(bool(nq) and ajax(sq, 'fgs_totp_begin', nonce=nq.group(1), password=QPW)[0] == 200, 'Passwortbestätigung mit \' " \\ im Passwort akzeptiert')
 code, j = ajax(s, 'fgs_totp_begin', nonce=nonce, password=APW)
 secret = j['data']['secret'].replace(' ', ''); uri = j['data']['uri']
 check(len(secret) == 32 and uri.startswith('otpauth://totp/'), 'Secret + otpauth-URI erhalten')
@@ -234,6 +240,8 @@ print('\n7) Firewall')
 reset_counters()
 anon = requests.Session(); anon.headers['User-Agent'] = 'Mozilla/5.0'
 check(anon.get(B + '/?s=Royals+Trikot').status_code == 200, 'Normale Suche erlaubt')
+check(anon.get(B + '/?s=Hoodie+(select+size+from+the+list)').status_code == 200, 'Suche mit „(select … from …)“ erlaubt (Issue #5)')
+check(anon.get(B + '/?s=javascript:+kurs+Trikot').status_code == 200, 'Suche „javascript: kurs“ erlaubt (Issue #5)')
 r = anon.get(B + '/?s=<script>alert(1)</script>')
 check(r.status_code == 403 and 'Firewall' in r.text, 'XSS blockiert (403 + Sperrseite)')
 check(anon.get(B + "/?p=1'+UNION+SELECT+user_pass+FROM+wp_users--").status_code == 403, 'SQL-Injection blockiert')
