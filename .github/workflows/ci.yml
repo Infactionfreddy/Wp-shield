@@ -50,7 +50,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: for f in assets/js/*.js; do node --check "$f"; done
-      - run: pip install --disable-pip-version-check opencv-python-headless==4.10.0.84 numpy
+      - run: pip install --disable-pip-version-check --require-hashes -r tests/unit/requirements.txt
       - name: QR-Codes mit OpenCV dekodieren
         run: python tests/unit/test_qr.py
 
@@ -115,7 +115,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: pip install --disable-pip-version-check requests cryptography playwright==1.49.1
+      - run: pip install --disable-pip-version-check --require-hashes -r tests/e2e/requirements.txt
       - name: End-to-End-Tests (Login, 2FA, Passkeys, Firewall, .htaccess unter Apache, Shop-Login)
         run: python tests/e2e/e2e.py
       - name: Browser-Tests (Chrome, virtueller Passkey-Authenticator)
