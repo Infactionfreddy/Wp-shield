@@ -26,6 +26,16 @@ class FakeDB {
 	function insert( $t, $d ) { if ( 'wp_fgs_log' === $t ) { return true; } $d['id'] = ++$this->insert_id; $this->rows[ $d['id'] ] = $d; return 1; }
 	function update( $t, $d, $w ) { foreach ( $d as $k => $v ) { $this->rows[ $w['id'] ][ $k ] = $v; } }
 	function suppress_errors() { return false; }
+	public $claims = array();
+	function query( $q ) {
+		if ( false !== strpos( $q, 'INSERT IGNORE' ) ) {
+			$k = $this->last[0];
+			if ( isset( $this->claims[ $k ] ) ) { return 0; }
+			$this->claims[ $k ] = true;
+			return 1;
+		}
+		return 0;
+	}
 }
 $GLOBALS['wpdb'] = new FakeDB();
 $_SERVER['REQUEST_URI'] = '/'; $_SERVER['REMOTE_ADDR'] = '203.0.113.5';
@@ -105,6 +115,10 @@ foreach ( array( -7 => 'ES256 (P-256)', -8 => 'EdDSA (Ed25519)', -257 => 'RS256 
 	check( is_wp_error( $pk->verify_assertion( $a->get( $o, 'https://shop.example.de', 0x05, true ), $o['challenge'] ) ), 'Manipulierte Signatur abgelehnt' );
 	$o = $pk->assertion_options( null );
 	check( is_wp_error( $pk->verify_assertion( $a->get( $o, 'https://evil-phish.de' ), $o['challenge'] ) ), 'Phishing-Origin abgelehnt' );
+	$o = $pk->assertion_options( null );
+	$sig1 = $a->get( $o );
+	check( 7 === $pk->verify_assertion( $sig1, $o['challenge'] ), 'Erste Einlösung einer Challenge erfolgreich' );
+	check( is_wp_error( $pk->verify_assertion( $a->get( $o, 'https://shop.example.de', 0x05, false, $a->count + 1 ), $o['challenge'] ) ), 'Zweite Einlösung derselben Challenge abgelehnt (auch mit gültiger Signatur)' );
 	$o = $pk->assertion_options( null ); $o2 = $pk->assertion_options( null );
 	check( is_wp_error( $pk->verify_assertion( $a->get( $o ), $o2['challenge'] ) ), 'Falsche/wiederverwendete Challenge abgelehnt' );
 	$o = $pk->assertion_options( null );

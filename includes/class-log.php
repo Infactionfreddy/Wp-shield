@@ -35,6 +35,7 @@ class Log {
 			'tfa_enabled'        => '2FA eingerichtet',
 			'tfa_disabled'       => '2FA entfernt',
 			'tfa_reset'          => '2FA durch Admin zurückgesetzt',
+			'tfa_locked'         => '2FA-Codes für Konto gesperrt',
 			'backup_code_used'   => 'Backup-Code verwendet',
 			'passkey_added'      => 'Passkey hinzugefügt',
 			'passkey_removed'    => 'Passkey entfernt',
@@ -207,5 +208,24 @@ class Log {
 		$table = $wpdb->prefix . 'fgs_log';
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created < %d", time() - $days * DAY_IN_SECONDS ) );
+		self::enforce_cap();
+	}
+
+	/**
+	 * Obergrenze für die Tabellengröße (Schutz vor Füll-Angriffen durch Anfragefluten).
+	 */
+	public static function enforce_cap() {
+		global $wpdb;
+		$max   = max( 1000, (int) apply_filters( 'fgs_log_max_rows', 200000 ) );
+		$table = $wpdb->prefix . 'fgs_log';
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+		if ( $count > $max ) {
+			$cut = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} ORDER BY id DESC LIMIT 1 OFFSET %d", $max - 1 ) );
+			if ( $cut > 0 ) {
+				$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id < %d", $cut ) );
+			}
+		}
+		// phpcs:enable
 	}
 }

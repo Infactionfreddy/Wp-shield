@@ -223,6 +223,26 @@ class Blocklist {
 	}
 
 	/**
+	 * Atomare Einmal-Verwendung (z. B. TOTP-Zeitschritt, Backup-Code, WebAuthn-Challenge).
+	 * Gibt nur für den ersten von mehreren gleichzeitigen Aufrufen true zurück.
+	 *
+	 * @param string $key Schlüssel.
+	 * @param int    $ttl Gültigkeit der Sperre in Sekunden.
+	 * @return bool
+	 */
+	public static function claim( $key, $ttl ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'fgs_counters';
+		$ckey  = sha1( 'claim|' . $key );
+		$now   = time();
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE ckey = %s AND expires < %d", $ckey, $now ) );
+		$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$table} (ckey, cnt, expires) VALUES (%s, 1, %d)", $ckey, $now + (int) $ttl ) );
+		// phpcs:enable
+		return 1 === (int) $inserted;
+	}
+
+	/**
 	 * Zählerstand lesen (ohne Erhöhen).
 	 *
 	 * @param string $key Zählername.

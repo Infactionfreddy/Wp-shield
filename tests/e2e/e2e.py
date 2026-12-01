@@ -110,6 +110,13 @@ s2 = session(); r = login(s2, ADMIN, APW)
 loc = r.headers.get('Location', '')
 check(r.status_code == 302 and 'action=fgs_2fa' in loc, 'Nach Passwort → Weiterleitung zum 2FA-Schritt')
 check(not logged_in(s2), 'KEINE gültige Sitzung vor dem zweiten Faktor')
+leak = {}
+for h in r.raw.headers.getlist('Set-Cookie'):
+    k, v = h.split(';')[0].split('=', 1)
+    if k.startswith('wordpress_') and not k.startswith('wordpress_test') and len(v) > 20:
+        leak[k] = v
+rx = requests.get(B + '/wp-admin/', cookies=leak, allow_redirects=False)
+check(bool(leak) and rx.status_code != 200, 'Vor 2FA gesendetes Login-Cookie ist serverseitig wertlos (CVE-2024-10924-Klasse)')
 pg = s2.get(loc).text
 check('fgs_code' in pg and 'Bestätigen' in pg, '2FA-Formular angezeigt')
 fnonce = re.search(r'name="_fgs_nonce" value="([a-f0-9]+)"', pg).group(1)
@@ -344,6 +351,100 @@ check(r.status_code == 302 and r.headers.get('Location') == MYACC, 'Nach 2FA zur
 sc = [c for c in sw.cookies if c.name.startswith('wordpress_logged_in')]
 check(bool(sc) and sc[0].expires and sc[0].expires > time.time() + 7 * 86400, '„Angemeldet bleiben“ aus dem Shop-Formular übernommen')
 cli('@unlink( WPMU_PLUGIN_DIR . "/fgs-wc-sim.php" );')
+
+print('\n12) Regressionstests aus dem Vergleich mit fremden Plugins')
+import threading
+fs_write('wp-content/mu-plugins/fgs-mail-capture.php', """<?php
+add_filter( 'pre_wp_mail', function ( $r, $atts ) { $l = (array) get_option( 'fgs_test_mails', array() ); $l[] = $atts; update_option( 'fgs_test_mails', array_slice( $l, -20 ), false ); return true; }, 10, 2 );
+""")
+def last_mail():
+    return json.loads(cli('$m = (array) get_option("fgs_test_mails", array()); echo json_encode(end($m) ?: null);') or 'null')
+reset_counters()
+cli('delete_option("fgs_test_mails"); $u = get_user_by("login","freddy"); update_user_meta($u->ID, FGShield\\Two_Factor::META_TOTP, FGShield\\Crypto::encrypt("%s")); update_user_meta($u->ID, FGShield\\Two_Factor::META_TOTP_LAST, 0);' % SEC)
+
+def pending_login(ip):
+    sx = requests.Session(); sx.headers['User-Agent'] = 'Mozilla/5.0 Regress'; sx.xff = ip
+    sx.get(B + '/wp-login.php')
+    rr = login(sx, ADMIN, APW)
+    pg = sx.get(rr.headers['Location']).text
+    return sx, re.search(r'name="_fgs_nonce" value="([a-f0-9]+)"', pg).group(1), pg
+
+# Konto-Limit über mehrere IPs (miniOrange / TML-2FA-Klasse)
+for n, ip in enumerate(['203.0.113.11', '203.0.113.12']):
+    sx, fn, _ = pending_login(ip)
+    for k in range(5):
+        sx.post(B + '/wp-login.php?action=fgs_2fa', data={'_fgs_nonce': fn, 'fgs_do': 'verify', 'fgs_code': '%06d' % (111111 * (k + 1 + n * 5) % 1000000)}, allow_redirects=False)
+sx, fn, pg = pending_login('203.0.113.13')
+r = sx.post(B + '/wp-login.php?action=fgs_2fa', data={'_fgs_nonce': fn, 'fgs_do': 'verify', 'fgs_code': totp(SEC, offset=1)}, allow_redirects=False)
+check(r.status_code == 200 and 'vorübergehend gesperrt' in r.text and not logged_in(sx), '10 Fehlcodes über 2 IPs → Code-Eingabe kontoweit gesperrt, auch mit richtigem Code')
+m = last_mail()
+check(bool(m) and 'freddy@example.de' in json.dumps(m) and 'missbraucht' in json.dumps(m, ensure_ascii=False), 'Kontoinhaber per E-Mail gewarnt')
+mp = re.search(r'data-fgs-passkey-2fa="([^"]+)"', r.text)  # aktuelle Seite (neue Challenge)
+if mp:
+    o3 = json.loads(html.unescape(mp.group(1)))
+    r = sx.post(B + '/wp-login.php?action=fgs_2fa', data={'_fgs_nonce': fn, 'fgs_do': 'passkey', 'fgs_passkey_response': make_get(o3)}, allow_redirects=False)
+    check(r.status_code == 302 and logged_in(sx), 'Passkey funktioniert trotz Code-Sperre (kein Aussperren des Inhabers)')
+cli('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->prefix}fgs_counters"); $wpdb->query("DELETE FROM {$wpdb->prefix}fgs_blocks"); $u = get_user_by("login","freddy"); update_user_meta($u->ID, FGShield\\Two_Factor::META_TOTP_LAST, 0);')
+
+# Race Condition: derselbe TOTP-Code parallel aus zwei Sitzungen
+time.sleep(max(0, 31 - (time.time() % 30)))  # frischer Zeitschritt
+pa = [pending_login('203.0.113.%d' % (20 + i)) for i in range(2)]
+code = totp(SEC)
+results = []
+def fire(sx, fn):
+    rr = sx.post(B + '/wp-login.php?action=fgs_2fa', data={'_fgs_nonce': fn, 'fgs_do': 'verify', 'fgs_code': code}, allow_redirects=False)
+    results.append(rr.status_code == 302)
+th = [threading.Thread(target=fire, args=(sx, fn)) for sx, fn, _ in pa]
+[t.start() for t in th]; [t.join() for t in th]
+check(sum(results) == 1, 'Gleichzeitige Doppel-Einlösung desselben TOTP-Codes: genau eine Anmeldung (%d)' % sum(results))
+reset_counters()
+
+# E-Mail-2FA nur mit bestätigtem Code
+cli('delete_option("fgs_test_mails"); $u = get_user_by("login","freddy"); delete_user_meta($u->ID, FGShield\\Two_Factor::META_EMAIL);')
+p8 = s8.get(B + '/wp-admin/profile.php').text
+n8 = re.search(r'id="fgs-profile" data-nonce="([a-f0-9]+)"', p8).group(1)
+code_, j = ajax(s8, 'fgs_email_toggle', nonce=n8, password=APW, enable='1')
+check(code_ == 200 and j['data'].get('need_code') and cli('echo (int) get_user_meta(get_user_by("login","freddy")->ID, "fgs_email_otp", true);').strip() == '0', 'E-Mail-2FA wird nicht ohne Bestätigung aktiviert')
+mc = re.search(r'(\d{6})', json.dumps(last_mail() or {}))
+code_, j = ajax(s8, 'fgs_email_toggle', nonce=n8, password=APW, enable='1', code='000000' if not mc or mc.group(1) != '000000' else '111111')
+check(code_ == 400, 'Falscher Bestätigungscode abgelehnt')
+code_, j = ajax(s8, 'fgs_email_toggle', nonce=n8, password=APW, enable='1', code=mc.group(1) if mc else '')
+check(code_ == 200 and cli('echo (int) get_user_meta(get_user_by("login","freddy")->ID, "fgs_email_otp", true);').strip() == '1', 'Mit zugeschicktem Code aktiviert')
+
+# Vertrauenswürdiges Gerät nach Passwortänderung widerrufen
+cli('FGShield\\Settings::update(array("tfa_remember_days" => 30)); $u = get_user_by("login","freddy"); update_user_meta($u->ID, FGShield\\Two_Factor::META_TOTP_LAST, 0);')
+reset_counters()
+time.sleep(max(0, 31 - (time.time() % 30)))
+st_, fn_, _ = pending_login('203.0.113.30')
+r = st_.post(B + '/wp-login.php?action=fgs_2fa', data={'_fgs_nonce': fn_, 'fgs_do': 'verify', 'fgs_code': totp(SEC), 'fgs_trust': '1'}, allow_redirects=False)
+trust = {c.name: c.value for c in st_.cookies if c.name.startswith('fgs_trust_')}
+def login_with_trust():
+    sx = requests.Session(); sx.headers['User-Agent'] = 'Mozilla/5.0 Regress'; sx.xff = '203.0.113.31'
+    sx.cookies.update(trust); sx.get(B + '/wp-login.php')
+    return login(sx, ADMIN, APW).headers.get('Location', '')
+check(bool(trust) and 'fgs_2fa' not in login_with_trust(), '„Diesem Gerät vertrauen“ überspringt 2FA')
+cli('$u = get_user_by("login","freddy"); wp_set_password("Test-Passwort-2026!", $u->ID);')
+check('fgs_2fa' in login_with_trust(), 'Nach Passwortänderung ist das Gerät nicht mehr vertraut')
+cli('FGShield\\Settings::update(array("tfa_remember_days" => 0));')
+reset_counters()
+
+# Firewall: Datei-Upload, Ausnahme-Pfad per %2e%2e, übergroßer Body
+an = requests.Session(); an.xff = '203.0.113.40'
+r = an.post(B + '/wp-comments-post.php', files={'datei': ('rechnung.pdf.php', b'<?php echo 1;', 'application/pdf')}, data={'comment': 'Hallo'})
+check(r.status_code == 403, 'Upload „rechnung.pdf.php“ von der Firewall blockiert')
+cli('FGShield\\Settings::update(array("waf_allow_paths" => "/wc-api/"));')
+import http.client, urllib.parse as up
+u = up.urlparse(B); hc = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=20)
+hc.request('GET', '/wc-api/%2e%2e/?s=%3Cscript%3Ealert(1)%3C/script%3E', headers={'X-Forwarded-For': '203.0.113.41'})
+st = hc.getresponse().status
+check(st == 403, 'Ausnahme-Pfad nicht per /wc-api/%%2e%%2e/ umgehbar (HTTP %d)' % st)
+cli('FGShield\\Settings::update(array("waf_allow_paths" => ""));')
+reset_counters()
+big = '{"a":"' + 'x' * (9 * 1024 * 1024) + '"}'
+r = an.post(B + '/?rest_route=/wp/v2/posts', data=big, headers={'Content-Type': 'application/json'})
+check(r.status_code == 403, 'JSON-Body über 8 MB wird nicht ungeprüft durchgelassen (HTTP %d)' % r.status_code)
+reset_counters()
+cli('@unlink( WPMU_PLUGIN_DIR . "/fgs-mail-capture.php" ); delete_option("fgs_test_mails");')
 
 print('\n' + ('Alle End-to-End-Tests bestanden' if not fails else f'{fails} FEHLER'))
 sys.exit(1 if fails else 0)
