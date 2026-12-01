@@ -8,6 +8,13 @@ git archive --format=zip --prefix=fg-shield/ -o "dist/fg-shield-$V.zip" HEAD
 php -r '
 $raw = preg_replace( "/\\s+/", "", (string) getenv( "FGS_SIGNING_KEY" ) ); // Zeilenumbrüche/Leerzeichen aus dem Kopieren entfernen.
 $key = base64_decode( $raw, true );
+// Neben dem vollen 64-Byte-Schlüssel auch den 32-Byte-Seed akzeptieren (Standardform eines
+// Ed25519-Privatschlüssels; auch in den ersten 44 Base64-Zeichen des vollen Schlüssels enthalten).
+// Ein falscher Schlüssel fällt unten bei der Gegenprobe mit dem eingebauten öffentlichen Schlüssel auf.
+if ( false !== $key && strlen( $key ) >= SODIUM_CRYPTO_SIGN_SEEDBYTES && strlen( $key ) < SODIUM_CRYPTO_SIGN_SECRETKEYBYTES ) {
+	$key = sodium_crypto_sign_secretkey( sodium_crypto_sign_seed_keypair( substr( $key, 0, SODIUM_CRYPTO_SIGN_SEEDBYTES ) ) );
+	fwrite( STDERR, "Hinweis: Schlüssel aus 32-Byte-Seed abgeleitet\n" );
+}
 if ( false === $key || SODIUM_CRYPTO_SIGN_SECRETKEYBYTES !== strlen( $key ) ) {
 	fwrite( STDERR, sprintf( "Ungültiger Signaturschlüssel: %d Zeichen, Base64 %s, dekodiert %d Bytes (erwartet 88 Zeichen / 64 Bytes)\n", strlen( $raw ), false === $key ? "ungültig" : "gültig", false === $key ? 0 : strlen( $key ) ) );
 	exit( 1 );
