@@ -20,12 +20,16 @@ Grundlage sind öffentlich dokumentierte Schwachstellen (Wordfence Intelligence,
 | 10 | Klartext-Passwörter im Protokoll | AIOS 5.1.9 | nicht betroffen | Passwortfelder werden von der Firewall nie geprüft oder geloggt (Unit-Test) |
 | 11 | CSRF auf sicherheitsrelevante Aktionen | AIOS CVE-2024-30468, WP 2FA CVE-2023-6520 | nicht betroffen | Nonce + Capability in jedem Handler; CI-Regel |
 | 12 | WAF-Umgehung durch Parsing-Unterschiede | WAFFLED-Studie (ModSecurity, Cloudflare, AWS …) | weitgehend nicht betroffen (gleicher Parser wie WordPress) | – |
-| 13 | WAF-Umgehung durch Polsterung, Verschachtelung, große Bodies | allgemeine WAF-Bypass-Technik | **betroffen** – Werte > 16 KB, > 1000 Parameter, Tiefe > 8, JSON > 1 MB nur teilweise geprüft | **Behoben:** vollständige Prüfung in überlappenden Blöcken, Überlauf-Feld statt Abschneiden, Rohdaten-Prüfung, Bodies > 8 MB blockiert, Regex-Fehler blockieren (fail closed), ReDoS-feste Muster. Unit- und E2E-Tests |
+| 13 | WAF-Umgehung durch Polsterung, Verschachtelung, große oder chunked Bodies | allgemeine WAF-Bypass-Technik | **betroffen** – Werte > 16 KB, > 1000 Parameter, Tiefe > 8, JSON > 1 MB, Bodies ohne Content-Length nur teilweise oder gar nicht geprüft | **Behoben:** vollständige Prüfung in überlappenden Blöcken, Überlauf-Feld statt Abschneiden, Body-Lesen unabhängig von Content-Length, > 8 MB blockiert, Regex-Fehler blockieren (fail closed), Event-Handler-Erkennung als linearer, browser-naher Tag-Parser (Anführungszeichen, lange Attribute). Unit- und E2E-Tests |
 | 14 | Umgehung von Ausnahmen per Pfad-Tricks | AIOS CVE-2023-52147 (URL-Encoding) | **betroffen** – Präfixvergleich auf Roh-URI | **Behoben:** Pfadnormalisierung (Dekodierung, `..`, `//`) vor dem Vergleich. E2E mit `/wc-api/%2e%2e/` |
 | 15 | Upload ausführbarer Dateien | zahlreiche Plugin-Upload-Lücken | nicht geprüft | **Neu:** Regel FILE-001 prüft Dateinamen von Uploads (auch Doppelendungen) |
-| 16 | Vertrauenswürdige Geräte nach Passwortänderung | (Best Practice) | **betroffen** | **Behoben:** Widerruf bei jeder Passwortänderung (`wp_set_password`). E2E-Test |
+| 16 | Vertrauenswürdige Geräte nach Passwortänderung | (Best Practice) | **betroffen** | **Behoben:** Widerruf bei jeder Passwortänderung (`wp_set_password`, Profil/REST über `profile_update`, „Passwort vergessen“). E2E-Tests für beide Wege |
 | 17 | Füll-Angriffe auf Protokolltabellen | (DoS) | **betroffen** | **Behoben:** Obergrenze 200 000 Einträge (Filter `fgs_log_max_rows`) |
 | 18 | Manipulierte Update-Pakete | (Lieferkette) | – | Ed25519-Signaturprüfung vor Installation; Unit- und Integrationstest mit manipuliertem Paket |
+
+## Code-Review
+
+Das automatische Copilot-Review des Pull Requests fand drei Lücken in den ersten Fixes (Event-Handler hinter langem Attribut, Chunked-Bodies ohne Content-Length, Passwortänderung über das Profil). Alle drei sind behoben und durch Tests abgedeckt; zusätzlich wurde die Umgehung per „>“ in Attributwerten geschlossen.
 
 ## Bewusst nicht umgesetzt / Restrisiken
 

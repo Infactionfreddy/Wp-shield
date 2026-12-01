@@ -115,6 +115,24 @@ $_FILES = array( 'upload' => array( 'name' => array( 'logo.png', 'trikot.webp' )
 check( null === $fw->evaluate( $fw->collect_inputs() ), 'Normale Bild-Uploads erlaubt' );
 $_FILES = array();
 
+echo "\nEvent-Handler-Scanner (Hinweise aus dem Copilot-Review):\n";
+$xss = array(
+	'<img src=x data-pad="' . str_repeat( 'a', 600 ) . '" onerror=console.log(1)>' => 'Handler hinter 600-Zeichen-Attribut',
+	'<img src=x data-pad="' . str_repeat( 'a', 100000 ) . '" onerror=alert(1)>'   => 'Handler hinter 100-KB-Attribut (über Blockgrenze)',
+	'<img alt=">" onerror=alert(1) src=x>'                                          => '„>“ im Attributwert in Anführungszeichen',
+	'<img title="<" onerror=alert(1) src=x>'                                        => '„<“ im Attributwert',
+	'<svg/onload=alert(1)>'                                                         => 'Schrägstrich als Trenner',
+	'<img src="x"onerror=alert(1)>'                                                 => 'kein Leerzeichen nach Wert',
+	"<a href='#' OnClick = 'x()'>"                                                  => 'Großschreibung, Leerzeichen um =',
+);
+foreach ( $xss as $payload => $label ) {
+	check( null !== FGShield\Firewall::event_handler_in_tag( FGShield\Firewall::normalize( $payload ) ), $label );
+}
+check( null === FGShield\Firewall::event_handler_in_tag( 'Hallo, ich hätte gern 3x <b>Cap</b> online=sofort' ), 'Handler-ähnlicher Text außerhalb eines Tags erlaubt' );
+check( null === FGShield\Firewall::event_handler_in_tag( '<p data-online="ja">Text</p>' ), 'Attribut mit „on“ im Namen (data-online) erlaubt' );
+$t0 = microtime( true ); FGShield\Firewall::event_handler_in_tag( str_repeat( '<a b="', 200000 ) ); FGShield\Firewall::event_handler_in_tag( str_repeat( '<a ', 300000 ) . 'x' );
+check( microtime( true ) - $t0 < 1.0, sprintf( 'Scanner linear: 2 MB bösartige Tag-Fragmente in %.2f s', microtime( true ) - $t0 ) );
+
 echo "\nPfad-Normalisierung (Ausnahmen nicht per ../ umgehbar):\n";
 check( '/wp-login.php' === FGShield\Firewall::normalize_path( '/wc-api/../wp-login.php' ), '/wc-api/../wp-login.php → /wp-login.php' );
 check( '/wp-admin/x' === FGShield\Firewall::normalize_path( '/wc-api/%2e%2e/wp-admin/x' ), 'kodiertes %2e%2e aufgelöst' );

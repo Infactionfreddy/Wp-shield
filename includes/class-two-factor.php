@@ -85,6 +85,8 @@ class Two_Factor {
 		add_action( 'set_logged_in_cookie', array( $this, 'capture_token' ), 10, 6 );
 		add_action( 'set_auth_cookie', array( $this, 'capture_token' ), 10, 6 );
 		add_action( 'wp_set_password', array( $this, 'password_changed' ), 10, 2 );
+		add_action( 'profile_update', array( $this, 'profile_password_changed' ), 10, 2 );
+		add_action( 'after_password_reset', array( $this, 'password_reset_done' ), 10, 1 );
 		add_action( 'wp_login', array( $this, 'intercept' ), 0, 2 );
 		add_filter( 'authenticate', array( $this, 'block_api_password' ), 30, 3 );
 		add_action( 'login_form_fgs_2fa', array( $this, 'login_page' ) );
@@ -145,6 +147,30 @@ class Two_Factor {
 	 */
 	public function password_changed( $password, $user_id ) {
 		self::revoke_trusted( (int) $user_id );
+	}
+
+	/**
+	 * Passwortänderung über Profil/REST/wp_update_user (läuft über wp_insert_user, nicht wp_set_password).
+	 *
+	 * @param int      $user_id  Benutzer.
+	 * @param \WP_User $old_user Daten vor der Änderung.
+	 */
+	public function profile_password_changed( $user_id, $old_user ) {
+		$new = get_userdata( $user_id );
+		if ( $new && $old_user instanceof \WP_User && ! hash_equals( (string) $old_user->user_pass, (string) $new->user_pass ) ) {
+			self::revoke_trusted( (int) $user_id );
+		}
+	}
+
+	/**
+	 * Passwort über „Passwort vergessen“ zurückgesetzt.
+	 *
+	 * @param \WP_User $user Benutzer.
+	 */
+	public function password_reset_done( $user ) {
+		if ( $user instanceof \WP_User ) {
+			self::revoke_trusted( $user->ID );
+		}
 	}
 
 	/**

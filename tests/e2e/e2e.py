@@ -424,8 +424,17 @@ def login_with_trust():
     sx.cookies.update(trust); sx.get(B + '/wp-login.php')
     return login(sx, ADMIN, APW).headers.get('Location', '')
 check(bool(trust) and 'fgs_2fa' not in login_with_trust(), '„Diesem Gerät vertrauen“ überspringt 2FA')
+cli('$u = get_user_by("login","freddy"); wp_update_user(array("ID" => $u->ID, "user_pass" => "Test-Passwort-2026!"));')
+check('fgs_2fa' in login_with_trust(), 'Passwortänderung über Profil/wp_update_user widerruft vertrautes Gerät')
+reset_counters()
+cli('$u = get_user_by("login","freddy"); update_user_meta($u->ID, FGShield\\Two_Factor::META_TOTP_LAST, 0);')
+time.sleep(max(0, 31 - (time.time() % 30)))
+st_, fn_, _ = pending_login('203.0.113.32')
+st_.post(B + '/wp-login.php?action=fgs_2fa', data={'_fgs_nonce': fn_, 'fgs_do': 'verify', 'fgs_code': totp(SEC), 'fgs_trust': '1'}, allow_redirects=False)
+trust = {c.name: c.value for c in st_.cookies if c.name.startswith('fgs_trust_')}
+check(bool(trust) and 'fgs_2fa' not in login_with_trust(), 'Gerät erneut vertraut')
 cli('$u = get_user_by("login","freddy"); wp_set_password("Test-Passwort-2026!", $u->ID);')
-check('fgs_2fa' in login_with_trust(), 'Nach Passwortänderung ist das Gerät nicht mehr vertraut')
+check('fgs_2fa' in login_with_trust(), 'Passwortänderung über wp_set_password widerruft vertrautes Gerät')
 cli('FGShield\\Settings::update(array("tfa_remember_days" => 0));')
 reset_counters()
 
@@ -444,6 +453,13 @@ reset_counters()
 big = '{"a":"' + 'x' * (9 * 1024 * 1024) + '"}'
 r = an.post(B + '/?rest_route=/wp/v2/posts', data=big, headers={'Content-Type': 'application/json'})
 check(r.status_code == 403, 'JSON-Body über 8 MB wird nicht ungeprüft durchgelassen (HTTP %d)' % r.status_code)
+reset_counters()
+def chunks():
+    yield b'{"comment":"'
+    yield b'a' * 70000
+    yield b'<img alt=\\">\\" onerror=alert(1) src=x>"}'
+r = an.post(B + '/?rest_route=/wp/v2/comments', data=chunks(), headers={'Content-Type': 'application/json'})
+check(r.status_code == 403, 'Chunked-Request ohne Content-Length wird geprüft (HTTP %d)' % r.status_code)
 reset_counters()
 cli('@unlink( WPMU_PLUGIN_DIR . "/fgs-mail-capture.php" ); delete_option("fgs_test_mails");')
 

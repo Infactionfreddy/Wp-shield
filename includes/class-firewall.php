@@ -224,7 +224,7 @@ class Firewall {
 
 			// Cross-Site-Scripting.
 			array( 'XSS-001', 'xss', array( 'query', 'body', 'path' ), '/<\s*\/?\s*script\b/i', 'Script-Tag' ),
-			array( 'XSS-002', 'xss', array( 'query', 'body', 'path' ), '/<[a-z][^>]{0,500}?[\s\/"\']on[a-z]{3,}\s*=/i', 'Event-Handler in HTML-Tag' ),
+			array( 'XSS-002', 'xss', array( 'query', 'body', 'path' ), '/[\s\/"\']on[a-z]{3,}\s*=/i', 'Event-Handler in HTML-Tag', 'event_handler_in_tag' ),
 			array( 'XSS-003', 'xss', array( 'query', 'body' ), '/(?:java|vb)script\s*:|data\s*:\s*text\/html/i', 'JavaScript-/Data-URI' ),
 			array( 'XSS-004', 'xss', array( 'query', 'body', 'path' ), '/<\s*(?:iframe|frame|object|embed|applet|base|meta|svg|math|form|isindex|template)\b/i', 'Gefährliches HTML-Element' ),
 			array( 'XSS-005', 'xss', array( 'query', 'body' ), '/\b(?:alert|prompt|confirm)\s*\(\s*(?:\d|[\'"`]|document|window)|\bdocument\s*\.\s*(?:cookie|domain|write)\b|\bwindow\s*\.\s*location\s*=|\bfromcharcode\s*\(/i', 'JavaScript-Payload' ),
@@ -266,9 +266,68 @@ class Firewall {
 				'targets' => $r[2],
 				'pattern' => $r[3],
 				'desc'    => $r[4],
+				'scanner' => isset( $r[5] ) ? $r[5] : null,
 			);
 		}
 		return apply_filters( 'fgs_waf_rules', $out );
+	}
+
+	/**
+	 * Linearer Scanner: Event-Handler-Attribut (on…=) innerhalb eines HTML-Tags.
+	 *
+	 * Zerlegt Tags wie ein Browser (Attributwerte in Anführungszeichen dürfen „>“ und „<“
+	 * enthalten, „/“ trennt Attribute). Jedes Zeichen wird höchstens einmal betrachtet –
+	 * keine Längenbegrenzung, kein Backtracking (ReDoS-fest).
+	 *
+	 * @param string $value Normalisierter Wert.
+	 * @return string|null Treffer oder null.
+	 */
+	public static function event_handler_in_tag( $value ) {
+		if ( false === stripos( $value, 'on' ) || false === strpos( $value, '<' ) ) {
+			return null;
+		}
+		$n   = strlen( $value );
+		$pos = 0;
+		while ( $pos < $n ) {
+			$lt = strpos( $value, '<', $pos );
+			if ( false === $lt || $lt + 1 >= $n ) {
+				return null;
+			}
+			$i = $lt + 1;
+			if ( ! ctype_alpha( $value[ $i ] ) ) {
+				$pos = $i;
+				continue;
+			}
+			// Tag-Name.
+			$i += strcspn( $value, " \t\n\r\f/>", $i );
+			// Attribute bis zum schließenden „>“ außerhalb von Anführungszeichen.
+			while ( $i < $n ) {
+				$i += strspn( $value, " \t\n\r\f/", $i );
+				if ( $i >= $n || '>' === $value[ $i ] ) {
+					break;
+				}
+				$name_len = strcspn( $value, " \t\n\r\f/>=", $i );
+				$name     = substr( $value, $i, $name_len );
+				$i       += max( 1, $name_len );
+				$j        = $i + strspn( $value, " \t\n\r\f", $i );
+				$has_eq   = $j < $n && '=' === $value[ $j ];
+				if ( $has_eq && preg_match( '/^on[a-z]{3,}$/i', $name ) ) {
+					return substr( $value, $lt, min( 60, $j - $lt + 1 ) );
+				}
+				if ( ! $has_eq ) {
+					continue;
+				}
+				$i = $j + 1 + strspn( $value, " \t\n\r\f", $j + 1 );
+				if ( $i < $n && ( '"' === $value[ $i ] || "'" === $value[ $i ] ) ) {
+					$close = strpos( $value, $value[ $i ], $i + 1 );
+					$i     = false === $close ? $n : $close + 1;
+				} else {
+					$i += strcspn( $value, " \t\n\r\f>", $i );
+				}
+			}
+			$pos = $i + 1;
+		}
+		return null;
 	}
 
 	/**
@@ -298,6 +357,22 @@ class Firewall {
 				}
 				foreach ( $inputs[ $target ] as $param => $value ) {
 					if ( '' === $value ) {
+						continue;
+					}
+					// Regeln mit eigenem, linearem Scanner prüfen den ganzen Wert am Stück
+					// (Muster über Blockgrenzen hinweg, z. B. Event-Handler hinter langem Attribut).
+					if ( ! empty( $rule['scanner'] ) ) {
+						$found = self::{$rule['scanner']}( $value );
+						if ( null !== $found ) {
+							return array(
+								'id'     => $rule['id'],
+								'group'  => $rule['group'],
+								'desc'   => $rule['desc'],
+								'target' => $target,
+								'param'  => (string) $param,
+								'match'  => $found,
+							);
+						}
 						continue;
 					}
 					$len = strlen( $value );
@@ -364,11 +439,26 @@ class Firewall {
 		$ctype = isset( $_SERVER['CONTENT_TYPE'] ) ? strtolower( (string) $_SERVER['CONTENT_TYPE'] ) : '';
 		$len   = isset( $_SERVER['CONTENT_LENGTH'] ) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
 		$form  = false !== strpos( $ctype, 'multipart/form-data' ) || false !== strpos( $ctype, 'application/x-www-form-urlencoded' );
-		if ( empty( $_POST ) && ! $form && $len > 0 ) {
+		if ( empty( $_POST ) && ! $form ) {
+			// Unabhängig von Content-Length lesen (Chunked-Transfer meldet keine Länge);
+			// höchstens MAX_BODY + 1 Byte, Grenze anhand der tatsächlich gelesenen Daten.
+			$raw = '';
 			if ( $len > self::MAX_BODY ) {
-				$inputs['body']['body#oversize'] = 'FGS_OVERSIZE_BODY';
+				$raw = str_repeat( ' ', self::MAX_BODY + 1 );
 			} else {
-				$raw  = (string) file_get_contents( 'php://input' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+				$stream = fopen( 'php://input', 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+				if ( $stream ) {
+					$raw = (string) stream_get_contents( $stream, self::MAX_BODY + 1 );
+					fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+				}
+			}
+			if ( '' === $raw ) {
+				$raw = null;
+			} elseif ( strlen( $raw ) > self::MAX_BODY ) {
+				$inputs['body']['body#oversize'] = 'FGS_OVERSIZE_BODY';
+				$raw                             = null;
+			}
+			if ( null !== $raw ) {
 				$json = false !== strpos( $ctype, 'json' ) ? json_decode( $raw, true, 512 ) : null;
 				if ( is_array( $json ) ) {
 					$this->flatten( $json, 'body', $inputs['body'] );
