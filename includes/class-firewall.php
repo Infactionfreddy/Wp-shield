@@ -110,7 +110,7 @@ class Firewall {
 		$is_admin = $user_id && Settings::get( 'waf_admin_bypass' ) && user_can( $user_id, apply_filters( 'fgs_waf_bypass_capability', 'unfiltered_html' ) );
 
 		// Rate-Limit für anonyme Besucher.
-		if ( ! $user_id && Settings::get( 'rate_limit_enabled' ) && ! IP::fremd_ausgeloest() ) {
+		if ( ! $user_id && Settings::get( 'rate_limit_enabled' ) ) { // zählt auch fremd ausgelöste Anfragen: das Limit sperrt keine IP (nur 429 für 60 s), eine Ausnahme ließe sich per Kopfzeile umgehen
 			$limit = (int) Settings::get( 'rate_limit_rpm' );
 			$count = Blocklist::increment( 'rl:' . $ip, 60 );
 			if ( $count > $limit ) {
