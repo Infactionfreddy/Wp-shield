@@ -26,7 +26,8 @@ function delete_option( $k ) { unset( $GLOBALS['__options'][ $k ] ); return true
 function get_site_option( $k, $d = false ) { return get_option( $k, $d ); }
 function update_site_option( $k, $v ) { return update_option( $k, $v ); }
 function is_multisite() { return false; }
-function current_user_can() { return true; }
+function current_user_can() { return $GLOBALS['__darf'] ?? true; }
+function doing_action( $h ) { return ! empty( $GLOBALS['__doing'] ) && 'activate_wp-firewall/wp-firewall.php' === $h; }
 function trailingslashit( $s ) { return rtrim( $s, '/' ) . '/'; }
 function wp_mkdir_p( $d ) { return is_dir( $d ) || mkdir( $d, 0777, true ); }
 function wp_delete_file( $f ) { @unlink( $f ); }
@@ -185,6 +186,39 @@ function test_blockt_in_jedem_zustand( $repo ) {
 	check( 'AUS' === firewall_status(), 'Gegenprobe: ohne Loader/Plugin meldet der Test AUS' );
 }
 test_blockt_in_jedem_zustand( $repo );
+
+echo "\nAktivierung: Liste ohne Doppelte:\n";
+function test_keine_doppelten_eintraege( $repo ) {
+	neu_aufbauen( $repo );
+	update_option( 'active_plugins', array( 'fg-shield/fg-shield.php' ) );
+	$GLOBALS['__doing'] = true; // WordPress hängt das neue Plugin nach dem Hook selbst an
+	wp_firewall_umstieg();
+	check( array() === array_values( get_option( 'active_plugins' ) ), 'in der Aktivierung hängt der Umstieg das neue Plugin nicht selbst an' );
+	$GLOBALS['__doing'] = false;
+	neu_aufbauen( $repo );
+	update_option( 'active_plugins', array( 'fg-shield/fg-shield.php', 'wp-firewall/wp-firewall.php', 'wp-firewall/wp-firewall.php' ) );
+	wp_firewall_umstieg();
+	check( array( 'wp-firewall/wp-firewall.php' ) === array_values( get_option( 'active_plugins' ) ), 'Liste ohne Doppelte' );
+}
+test_keine_doppelten_eintraege( $repo );
+
+echo "\nAktivierung ohne Recht zum Löschen:\n";
+function test_ohne_recht_aufraeumen( $repo ) {
+	global $wurzel;
+	neu_aufbauen( $repo );
+	$GLOBALS['__darf'] = false;
+	check( true === wp_firewall_umstieg(), 'Umstieg läuft durch' );
+	check( is_dir( WP_PLUGIN_DIR . '/fg-shield' ), 'alter Ordner bleibt ohne Recht stehen' );
+	check( ! is_file( WP_PLUGIN_DIR . '/fg-shield/uninstall.php' ), 'uninstall.php trotzdem entschärft' );
+	check( ! file_exists( WPMU_PLUGIN_DIR . '/fg-shield-loader.php' ), 'alter Loader weg' );
+	wp_firewall_aufraeumen();
+	check( is_dir( WP_PLUGIN_DIR . '/fg-shield' ), 'Aufräumen ohne Recht tut nichts' );
+	$GLOBALS['__darf'] = true;
+	wp_firewall_aufraeumen();
+	check( ! is_dir( WP_PLUGIN_DIR . '/fg-shield' ), 'Aufräumen mit Recht löscht den alten Ordner' );
+	check( ! file_exists( $wurzel . '/uninstall-lief' ), 'uninstall.php nie ausgeführt' );
+}
+test_ohne_recht_aufraeumen( $repo );
 
 rm_rf( $wurzel );
 done();

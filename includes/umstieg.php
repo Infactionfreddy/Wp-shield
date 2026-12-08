@@ -48,10 +48,11 @@ if ( ! function_exists( 'wp_firewall_umstieg' ) ) {
 
 		// 2) Altes Plugin abmelden, ohne Deaktivierungs-Hook (der würde die Cron-Termine löschen). Das neue steht vorher schon in der Liste.
 		$liste = array_values( array_diff( (array) get_option( 'active_plugins', array() ), array( $alt_basename ) ) );
-		if ( ! in_array( $neu_basename, $liste, true ) ) {
+		// Innerhalb der Aktivierung hängt WordPress das neue Plugin nach dem Hook selbst an – dann nicht doppelt eintragen.
+		if ( ! in_array( $neu_basename, $liste, true ) && ! doing_action( 'activate_' . $neu_basename ) ) {
 			$liste[] = $neu_basename;
 		}
-		update_option( 'active_plugins', $liste );
+		update_option( 'active_plugins', array_values( array_unique( $liste ) ) );
 		if ( is_multisite() ) {
 			$netz = (array) get_site_option( 'active_sitewide_plugins', array() );
 			if ( isset( $netz[ $alt_basename ] ) ) {
@@ -68,10 +69,33 @@ if ( ! function_exists( 'wp_firewall_umstieg' ) ) {
 		}
 		do_action( 'wp_firewall_umstieg_schritt', 'loader_alt_weg' );
 
+		// uninstall.php entschärfen, auch wenn der Aufrufer (z. B. WP-CLI ohne Benutzer) nichts löschen darf: so richtet „Löschen“ später keinen Schaden an.
+		$un = WP_PLUGIN_DIR . '/fg-shield/uninstall.php';
+		if ( is_file( $un ) && is_writable( dirname( $un ) ) ) {
+			@rename( $un, $un . '.aus' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename
+		}
+
 		// 4) Alten Ordner löschen (ohne uninstall.php). Die Übernahme deaktiviert nur, was noch aktiv ist – hier ist nichts mehr aktiv.
 		wp_plugin_uebernahme( 'fg-shield' );
 		do_action( 'wp_firewall_umstieg_schritt', 'ordner_weg' );
 		return true;
+	}
+
+	/**
+	 * Räumt auf, wenn der Umstieg ohne Recht zum Löschen lief (WP-CLI ohne Benutzer, DISALLOW_FILE_MODS): alter Loader und Ordner weg.
+	 * Billig: ohne alten Ordner endet es nach einem is_dir().
+	 */
+	function wp_firewall_aufraeumen(): void {
+		if ( ! is_dir( WP_PLUGIN_DIR . '/fg-shield' ) || ! current_user_can( 'delete_plugins' ) ) {
+			return;
+		}
+		if ( in_array( 'fg-shield/fg-shield.php', (array) get_option( 'active_plugins', array() ), true ) ) {
+			return; // alte Kopie ist noch aktiv: Sache des Umstiegs
+		}
+		if ( file_exists( WPMU_PLUGIN_DIR . '/fg-shield-loader.php' ) ) {
+			wp_delete_file( WPMU_PLUGIN_DIR . '/fg-shield-loader.php' );
+		}
+		wp_plugin_uebernahme( 'fg-shield' );
 	}
 
 	add_action(
