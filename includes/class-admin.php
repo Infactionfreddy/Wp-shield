@@ -60,7 +60,8 @@ class Admin {
 		$issues = Settings::get( 'htaccess_monitor' ) ? Htaccess::open_issues() : 0;
 		$badge  = $issues ? ' <span class="awaiting-mod">' . (int) $issues . '</span>' : '';
 		$parent = wp_sicherheit_menue();
-		add_submenu_page( $parent, 'Firewall & Anmeldung', 'Firewall & Anmeldung', self::CAP, self::SLUG, array( $this, 'page' ) );
+		// Position 1 (hinter dem ausgeblendeten Platzhalter): „Firewall & Anmeldung“ steht vor „Sicherheitslücken“.
+		add_submenu_page( $parent, 'Firewall & Anmeldung', 'Firewall & Anmeldung', self::CAP, self::SLUG, array( $this, 'page' ), 1 );
 		// Plakette mit Zähler am Hauptpunkt „Sicherheit“.
 		if ( $issues ) {
 			global $menu;
@@ -82,6 +83,15 @@ class Admin {
 			return;
 		}
 		wp_enqueue_style( 'fgs-admin', FGS_URL . 'assets/css/admin.css', array(), FGS_VERSION );
+		wp_enqueue_style( 'wp-plg', FGS_URL . 'assets/wp-plg.css', array(), FGS_VERSION );
+	}
+
+	/**
+	 * Einheitlicher Fuß (Name, Version, Update-URI aus dem Plugin-Kopf).
+	 */
+	private function fuss() {
+		$k = get_file_data( FGS_DIR . 'wp-firewall.php', array( 'n' => 'Plugin Name', 'v' => 'Version', 'u' => 'Update URI' ) );
+		printf( '<p class="wp-plg-fuss">%s %s · infactionfreddy · <a href="%s" target="_blank" rel="noopener">GitHub</a></p>', esc_html( $k['n'] ), esc_html( $k['v'] ), esc_url( $k['u'] ) );
 	}
 
 	/**
@@ -182,7 +192,12 @@ class Admin {
 		if ( ! isset( $tabs[ $tab ] ) ) {
 			$tab = 'dashboard';
 		}
-		echo '<div class="wrap fgs-wrap"><h1 class="fgs-title"><span class="dashicons dashicons-shield"></span> WP Firewall &amp; Anmeldeschutz <span class="fgs-version">' . esc_html( FGS_VERSION ) . '</span></h1>';
+		$modus  = Settings::get( 'waf_mode' );
+		$status = array(
+			'protect'  => array( 'is-ok', 'Schützt' ),
+			'learning' => array( 'is-warn', 'Lernmodus' ),
+		)[ $modus ] ?? array( 'is-aus', 'Aus' );
+		echo '<div class="wrap fgs-wrap wp-plg"><h1>Firewall &amp; Anmeldung <span class="wp-plg-status ' . esc_attr( $status[0] ) . '">' . esc_html( $status[1] ) . '</span></h1>';
 
 		$flash = get_transient( 'fgs_flash_' . get_current_user_id() );
 		if ( $flash ) {
@@ -224,7 +239,9 @@ class Admin {
 			default:
 				$this->tab_dashboard();
 		}
-		echo '</div></div>';
+		echo '</div>';
+		$this->fuss();
+		echo '</div>';
 	}
 
 	/**
