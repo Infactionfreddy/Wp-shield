@@ -110,7 +110,7 @@ class Firewall {
 		$is_admin = $user_id && Settings::get( 'waf_admin_bypass' ) && user_can( $user_id, apply_filters( 'fgs_waf_bypass_capability', 'unfiltered_html' ) );
 
 		// Rate-Limit für anonyme Besucher.
-		if ( ! $user_id && Settings::get( 'rate_limit_enabled' ) ) {
+		if ( ! $user_id && Settings::get( 'rate_limit_enabled' ) && ! IP::fremd_ausgeloest() ) {
 			$limit = (int) Settings::get( 'rate_limit_rpm' );
 			$count = Blocklist::increment( 'rl:' . $ip, 60 );
 			if ( $count > $limit ) {
@@ -159,9 +159,11 @@ class Firewall {
 			return;
 		}
 
-		Log::add( 'waf_block', sprintf( 'Regel %s: %s', $hit['id'], $hit['desc'] ), array( 'severity' => Log::WARNING, 'user_id' => 0, 'data' => $data ) );
+		$fremd = IP::fremd_ausgeloest();
+		Log::add( 'waf_block', sprintf( 'Regel %s: %s', $hit['id'], $hit['desc'] ) . ( $fremd ? ' (fremd ausgelöst, nicht gezählt)' : '' ), array( 'severity' => Log::WARNING, 'user_id' => 0, 'data' => $data ) );
 
-		if ( Settings::get( 'waf_autoblock' ) ) {
+		// Von fremden Seiten ausgelöste Anfragen blockieren, aber nie zählen/sperren (Review #222).
+		if ( Settings::get( 'waf_autoblock' ) && ! $fremd ) {
 			$hits = Blocklist::increment( 'waf:' . $ip, (int) Settings::get( 'waf_autoblock_window' ) );
 			// Scanner-Signaturen und sensible Pfade zählen stärker.
 			$threshold = (int) Settings::get( 'waf_autoblock_hits' );
@@ -181,7 +183,7 @@ class Firewall {
 	 * 404-Flut erkennen (Scanner, die Pfade durchprobieren).
 	 */
 	public function track_404() {
-		if ( ! is_404() || ! Settings::get( 'notfound_limit_enabled' ) || is_user_logged_in() ) {
+		if ( ! is_404() || ! Settings::get( 'notfound_limit_enabled' ) || is_user_logged_in() || IP::fremd_ausgeloest() ) {
 			return;
 		}
 		$ip = IP::get();

@@ -74,6 +74,18 @@ class IP {
 	}
 
 	/**
+	 * Hat eine fremde Webseite diese Anfrage im Browser des Besuchers ausgelöst?
+	 *
+	 * Browser setzen Sec-Fetch-Site (Forbidden Header, per Seiten-JS nicht fälschbar); Werkzeuge wie curl nicht.
+	 * Solche Anfragen dürfen nie eine IP sperren (sonst sperrt eine fremde Seite per Bild-Tag Team und Kunden aus).
+	 *
+	 * @return bool
+	 */
+	public static function fremd_ausgeloest() {
+		return 'cross-site' === strtolower( isset( $_SERVER['HTTP_SEC_FETCH_SITE'] ) ? (string) $_SERVER['HTTP_SEC_FETCH_SITE'] : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	}
+
+	/**
 	 * Nur für Tests / CLI.
 	 *
 	 * @param string|null $ip IP.

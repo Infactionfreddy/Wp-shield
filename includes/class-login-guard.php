@@ -159,6 +159,12 @@ class Login_Guard {
 			return $user; // Formularaufruf ohne Daten.
 		}
 
+		// Anmeldung, die eine fremde Seite im Browser des Besuchers auslöst: abweisen, nie zählen oder sperren (Review #222).
+		if ( IP::fremd_ausgeloest() ) {
+			Log::add( 'login_blocked_user', 'Anmeldeversuch von fremder Seite abgewiesen (fremd ausgelöst, nicht gezählt)', array( 'severity' => Log::WARNING, 'user_id' => 0, 'username' => $username ) );
+			return new \WP_Error( 'fgs_fremd', $this->generic_message() );
+		}
+
 		if ( $this->is_locked() ) {
 			$minutes = max( 1, (int) ceil( (int) Settings::get( 'login_lockout' ) / 60 ) );
 			return new \WP_Error( 'fgs_locked', sprintf( '<strong>Fehler:</strong> Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuchen Sie es in bis zu %d Minuten erneut.', $minutes ) );
@@ -201,7 +207,7 @@ class Login_Guard {
 	 * @param \WP_Error|null $error    Fehler.
 	 */
 	public function login_failed( $username, $error = null ) {
-		if ( $error instanceof \WP_Error && $error->get_error_code() === 'fgs_locked' ) {
+		if ( $error instanceof \WP_Error && in_array( $error->get_error_code(), array( 'fgs_locked', 'fgs_fremd' ), true ) ) {
 			return;
 		}
 		Log::add( 'login_failed', 'Fehlgeschlagene Anmeldung', array( 'severity' => Log::INFO, 'user_id' => 0, 'username' => $username ) );
