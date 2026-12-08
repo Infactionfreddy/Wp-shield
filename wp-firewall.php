@@ -29,12 +29,8 @@ require_once __DIR__ . '/includes/sicherheit-menue.php';
 if ( defined( 'FGS_VERSION' ) ) {
 	// Alte Kopie „fg-shield“ (anderer Ordner) schon geladen: nichts laden, beim Aktivieren bzw. im Admin umsteigen.
 	if ( __DIR__ . '/' !== FGS_DIR ) {
-		register_activation_hook(
-			__FILE__,
-			static function () {
-				wp_firewall_umstieg();
-			}
-		);
+		// Kein Aktivierungs-Hook: dort stünde das neue Plugin noch nicht in active_plugins, die Firewall wäre bis zum Ende der Aktivierung aus.
+		// Umstieg beim nächsten Admin-Aufruf (gleich nach der Aktivierung), dann ist Schritt 2 ein einziger Tausch.
 		// admin_init läuft auch für Besucher (admin-ajax.php): nur Administratoren stoßen den Umstieg an.
 		add_action(
 			'admin_init',
