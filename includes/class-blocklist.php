@@ -201,6 +201,7 @@ class Blocklist {
 	public static function increment( $key, $window ) {
 		global $wpdb;
 		$table = $wpdb->prefix . 'fgs_counters';
+		// nosemgrep: php.lang.security.weak-crypto.weak-crypto -- Schlüssel-Hash für den Zähler, kein Geheimnis
 		$ckey  = sha1( $key );
 		$now   = time();
 
@@ -233,6 +234,7 @@ class Blocklist {
 	public static function claim( $key, $ttl ) {
 		global $wpdb;
 		$table = $wpdb->prefix . 'fgs_counters';
+		// nosemgrep: php.lang.security.weak-crypto.weak-crypto -- Schlüssel-Hash für den Zähler, kein Geheimnis
 		$ckey  = sha1( 'claim|' . $key );
 		$now   = time();
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
@@ -252,7 +254,7 @@ class Blocklist {
 		global $wpdb;
 		$table = $wpdb->prefix . 'fgs_counters';
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT cnt FROM {$table} WHERE ckey = %s AND expires >= %d", sha1( $key ), time() ) );
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT cnt FROM {$table} WHERE ckey = %s AND expires >= %d", sha1( $key ), time() ) ); // nosemgrep: php.lang.security.weak-crypto.weak-crypto -- Schlüssel-Hash, kein Geheimnis
 	}
 
 	/**
@@ -262,6 +264,7 @@ class Blocklist {
 	 */
 	public static function reset( $key ) {
 		global $wpdb;
+		// nosemgrep: php.lang.security.weak-crypto.weak-crypto -- Schlüssel-Hash für den Zähler, kein Geheimnis
 		$wpdb->delete( $wpdb->prefix . 'fgs_counters', array( 'ckey' => sha1( $key ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 

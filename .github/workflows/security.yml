@@ -35,7 +35,7 @@ jobs:
           sarif_file: semgrep.sarif
           category: semgrep
       - name: Blockierend bei schweren Funden
-        run: semgrep scan --config p/php --config p/owasp-top-ten --config p/secrets --severity ERROR --error --metrics=off
+        run: semgrep scan --config p/php --config p/phpcs-security-audit --config p/owasp-top-ten --config p/secrets --exclude tests --exclude vendor --severity ERROR --error --metrics=off
 
   codeql:
     name: CodeQL (${{ matrix.language }})
