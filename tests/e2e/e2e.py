@@ -55,7 +55,7 @@ FGShield\\Settings::update( array( "ip_source" => "x_forwarded_for", "trusted_pr
 FGShield\\Htaccess::apply_hardening();
 global $wpdb; foreach ( array( "log", "counters", "blocks" ) as $t ) { $wpdb->query( "DELETE FROM {$wpdb->prefix}fgs_$t" ); }
 delete_option( "fgs_htaccess_baseline" ); delete_option( "fgs_htaccess_status" ); delete_option( "fgs_htaccess_history" );
-@unlink( WPMU_PLUGIN_DIR . "/fg-shield-loader.php" );
+@unlink( WPMU_PLUGIN_DIR . "/wp-firewall-loader.php" );
 ''')
 def reset_counters(): cli('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->prefix}fgs_counters"); $wpdb->query("DELETE FROM {$wpdb->prefix}fgs_blocks");')
 
@@ -309,7 +309,7 @@ pg = s8.get(B + '/wp-admin/admin.php?page=fg-shield&tab=tools').text
 mn = re.search(r'value="fgs_mu"><input type="hidden" name="do" value="install"', pg)
 mnon = re.findall(r'name="_wpnonce" value="([a-f0-9]+)"', pg.split('value="fgs_mu"')[0])[-1]
 s8.post(B + '/wp-admin/admin-post.php', data={'action': 'fgs_mu', 'do': 'install', '_wpnonce': mnon, '_wp_http_referer': '/wp-admin/'})
-check('fg-shield/fg-shield.php' in fs_read('wp-content/mu-plugins/fg-shield-loader.php'), 'Frühstart-Loader installiert')
+check('wp-firewall/wp-firewall.php' in fs_read('wp-content/mu-plugins/wp-firewall-loader.php'), 'Frühstart-Loader installiert')
 check(requests.get(B + '/').status_code == 200 and requests.get(B + '/?q=<script>').status_code == 403, 'Website + Firewall laufen mit MU-Loader')
 r = s8.get(B + '/wp-admin/plugin-editor.php')
 check(r.status_code == 403 or 'nicht erlaubt' in r.text or 'not allowed' in r.text.lower() or 'Sorry' in r.text, 'Plugin-Editor gesperrt')

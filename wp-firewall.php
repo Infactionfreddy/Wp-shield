@@ -1,28 +1,50 @@
 <?php
 /**
- * Plugin Name:       FG Shield – Firewall, 2FA & Passkeys
+ * Plugin Name:       WP Firewall & Anmeldeschutz
+ * Plugin URI:        https://github.com/Infactionfreddy/wp-firewall
  * Description:       Web Application Firewall, Brute-Force-Schutz, Zwei-Faktor-Anmeldung (TOTP, E-Mail-OTP, Backup-Codes), Passkeys (WebAuthn), Audit-Log und Härtung für WordPress und WooCommerce.
- * Version:           1.0.2
+ * Version:           1.1.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
- * Author:            FG Production
+ * Author:            infactionfreddy
+ * Author URI:        https://github.com/Infactionfreddy
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       fg-shield
  * Domain Path:       /languages
- * Update URI:        https://github.com/Infactionfreddy/Wp-shield
+ * Update URI:        https://github.com/Infactionfreddy/wp-firewall
+ *
+ * Bis 1.0.2 „FG Shield“ (Ordner fg-shield). Interne Namen (FGS_*, fgs_settings, Tabellen, Klassen, Textdomain) bleiben gleich.
  *
  * @package FGShield
  */
 
 defined( 'ABSPATH' ) || exit;
 
+define( 'WP_FIREWALL_DATEI', __FILE__ );
+require_once __DIR__ . '/includes/uebernahme.php';
+require_once __DIR__ . '/includes/umstieg.php';
+require_once __DIR__ . '/includes/sicherheit-menue.php';
+
 if ( defined( 'FGS_VERSION' ) ) {
-	// Bereits geladen (z. B. über den MU-Loader).
+	// Alte Kopie „fg-shield“ (anderer Ordner) schon geladen: nichts laden, beim Aktivieren bzw. im Admin umsteigen.
+	if ( __DIR__ . '/' !== FGS_DIR ) {
+		register_activation_hook( __FILE__, 'wp_firewall_umstieg' );
+		// admin_init läuft auch für Besucher (admin-ajax.php): nur Administratoren stoßen den Umstieg an.
+		add_action(
+			'admin_init',
+			static function () {
+				if ( current_user_can( 'delete_plugins' ) ) {
+					wp_firewall_umstieg();
+				}
+			}
+		);
+	}
+	// Sonst bereits geladen (z. B. über den MU-Loader).
 	return;
 }
 
-define( 'FGS_VERSION', '1.0.2' );
+define( 'FGS_VERSION', '1.1.0' );
 define( 'FGS_DB_VERSION', '1' );
 // Beim Laden über den MU-Loader den nicht aufgelösten Pfad nutzen (korrekte Hooks/URLs auch bei Symlinks).
 define( 'FGS_FILE', defined( 'FGS_LOADER_FILE' ) ? FGS_LOADER_FILE : __FILE__ );
@@ -33,7 +55,7 @@ if ( version_compare( PHP_VERSION, '7.4', '<' ) || ! function_exists( 'openssl_v
 	add_action(
 		'admin_notices',
 		static function () {
-			echo '<div class="notice notice-error"><p>FG Shield benötigt PHP 7.4+ mit OpenSSL-Erweiterung und ist deaktiviert.</p></div>';
+			echo '<div class="notice notice-error"><p>WP Firewall benötigt PHP 7.4+ mit OpenSSL-Erweiterung und ist deaktiviert.</p></div>';
 		}
 	);
 	return;

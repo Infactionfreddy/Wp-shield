@@ -2,7 +2,7 @@ parameters:
 	level: 5
 	phpVersion: 70400
 	paths:
-		- fg-shield.php
+		- wp-firewall.php
 		- uninstall.php
 		- includes
 		- mu-loader

@@ -1,6 +1,6 @@
 <?php
 /**
- * FG Shield – projektspezifische Sicherheitsprüfung (läuft in CI).
+ * WP Firewall – projektspezifische Sicherheitsprüfung (läuft in CI).
  *
  * Prüft Invarianten, die generische Scanner nicht kennen:
  *  1. Jeder AJAX-Handler prüft Nonce bzw. nutzt den Profil-Guard (Ausnahmen sind begründet gelistet).
@@ -180,7 +180,7 @@ foreach ( $files as $file ) {
 		}
 	}
 
-	if ( 'fg-shield.php' === $rel ) {
+	if ( 'wp-firewall.php' === $rel ) {
 		if ( preg_match( '/^\s*\*\s*Version:\s*([0-9.]+)/m', $code, $m ) ) {
 			$version_header = $m[1];
 		}
@@ -218,7 +218,7 @@ foreach ( $dirs as $d ) {
 	}
 }
 
-echo 'FG Shield Sicherheitsprüfung – ' . count( $files ) . " PHP-Dateien, " . implode( ', ', $notes ) . "\n";
+echo 'WP Firewall Sicherheitsprüfung – ' . count( $files ) . " PHP-Dateien, " . implode( ', ', $notes ) . "\n";
 if ( $errors ) {
 	echo "\n" . count( $errors ) . " Problem(e):\n  - " . implode( "\n  - ", $errors ) . "\n";
 	exit( 1 );

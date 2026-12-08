@@ -1,6 +1,16 @@
 # Changelog
 
-Alle relevanten Änderungen an FG Shield. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
+Alle relevanten Änderungen an WP Firewall & Anmeldeschutz (bis 1.0.2 „FG Shield“). Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
+
+## [1.1.0] – 2026-12-08
+
+### Geändert
+- Umbenannt in „WP Firewall & Anmeldeschutz“ (Ordner `wp-firewall`, Datei `wp-firewall.php`), Autor infactionfreddy, Repo `Infactionfreddy/wp-firewall`, Pakete `wp-firewall-x.y.z.zip`. Interne Namen (FGS_*, `fgs_settings`, Tabellen, Klassen, Textdomain `fg-shield`) bleiben.
+- Menü: „Firewall & Anmeldung“ unter dem gemeinsamen Hauptpunkt „Sicherheit“ (zusammen mit WP CVE-Check). Die Adresse `admin.php?page=fg-shield` bleibt gültig.
+- Frühstart-Loader heißt jetzt `wp-firewall-loader.php`; der alte `fg-shield-loader.php` wird als „alt“ angezeigt und beim Installieren ersetzt.
+
+### Neu
+- Lückenloser Umstieg von FG Shield: neuer Loader zuerst, dann alte Kopie abmelden, alten Loader und Ordner löschen (ohne `uninstall.php`, Einstellungen bleiben). Bricht der erste Schritt ab, bleibt FG Shield aktiv und der Admin sieht einen Hinweis.
 
 ## [1.0.2] – 2026-12-01
 

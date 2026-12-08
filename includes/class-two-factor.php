@@ -1076,7 +1076,7 @@ class Two_Factor {
 			? sprintf( 'Für Ihr Konto ist eine Zwei-Faktor-Anmeldung vorgeschrieben. Bitte richten Sie diese innerhalb von %s ein.', esc_html( human_time_diff( time(), time() + $left ) ) )
 			: 'Für Ihr Konto ist eine Zwei-Faktor-Anmeldung vorgeschrieben. Der Admin-Bereich ist bis zur Einrichtung gesperrt.';
 		printf(
-			'<div class="notice notice-%1$s"><p><strong>FG Shield:</strong> %2$s <a href="%3$s" class="button button-primary" style="margin-left:8px">Jetzt einrichten</a></p></div>',
+			'<div class="notice notice-%1$s"><p><strong>WP Firewall:</strong> %2$s <a href="%3$s" class="button button-primary" style="margin-left:8px">Jetzt einrichten</a></p></div>',
 			$left > 0 ? 'warning' : 'error',
 			$text, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			esc_url( admin_url( 'profile.php#fgs-security' ) )

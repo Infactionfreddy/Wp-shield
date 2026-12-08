@@ -8,8 +8,10 @@
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 // MU-Loader immer entfernen.
-if ( defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/fg-shield-loader.php' ) ) {
-	wp_delete_file( WPMU_PLUGIN_DIR . '/fg-shield-loader.php' );
+foreach ( array( 'wp-firewall-loader.php', 'fg-shield-loader.php' ) as $fgs_loader ) {
+	if ( defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/' . $fgs_loader ) ) {
+		wp_delete_file( WPMU_PLUGIN_DIR . '/' . $fgs_loader );
+	}
 }
 
 $fgs_settings = get_option( 'fgs_settings', array() );

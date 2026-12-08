@@ -1,10 +1,10 @@
-=== FG Shield – Firewall, 2FA & Passkeys ===
-Contributors: fgproduction
+=== WP Firewall & Anmeldeschutz ===
+Contributors: infactionfreddy
 Tags: security, firewall, two-factor, passkeys, webauthn
 Requires at least: 6.2
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.1.0
 License: GPLv2 or later
 
 Firewall, Brute-Force-Schutz, Zwei-Faktor-Anmeldung (TOTP, E-Mail, Backup-Codes), Passkeys, .htaccess-Kontrolle und Audit-Log für WordPress und WooCommerce. Ohne externe Dienste, ohne Abhängigkeiten.
@@ -26,11 +26,15 @@ Firewall, Brute-Force-Schutz, Zwei-Faktor-Anmeldung (TOTP, E-Mail, Backup-Codes)
 * Export/Import der Einstellungen für mehrere WordPress-Instanzen.
 * Update-Service über GitHub Releases: Pakete werden vor der Installation per Ed25519-Signatur geprüft, manipulierte oder unsignierte Pakete abgelehnt.
 
+== Umstieg von FG Shield ==
+
+Ordner wp-firewall neben fg-shield hochladen und aktivieren: erst der neue Frühstart-Loader, dann Abmeldung und Löschen der alten Kopie (ohne uninstall.php). Einstellungen und Daten bleiben, die Firewall ist nie aus.
+
 == Installation ==
 
 1. ZIP unter Plugins → Installieren → Plugin hochladen installieren und aktivieren.
-2. FG Shield → Übersicht: Sicherheits-Checks durchgehen.
-3. Läuft die Seite hinter einem Proxy/CDN (z. B. Cloudflare), unter Firewall → IP-Erkennung die IP-Quelle und die Proxy-Adressen eintragen. FG Shield warnt automatisch, wenn ein Proxy erkannt wird.
+2. Sicherheit → Firewall & Anmeldung → Übersicht: Sicherheits-Checks durchgehen.
+3. Läuft die Seite hinter einem Proxy/CDN (z. B. Cloudflare), unter Firewall → IP-Erkennung die IP-Quelle und die Proxy-Adressen eintragen. WP Firewall warnt automatisch, wenn ein Proxy erkannt wird.
 4. Profil → Sicherheit: Passkey hinzufügen und/oder Authenticator-App einrichten, Backup-Codes sicher ablegen.
 5. Werkzeuge → Frühstart-Loader installieren.
 6. Empfohlen für die ersten Tage: Firewall im Lernmodus betreiben, Protokoll prüfen, dann auf „Schutz“ stellen.
@@ -41,7 +45,7 @@ In wp-config.php:
 define( 'FGS_DISABLE_2FA', true );       // 2FA aussetzen
 define( 'FGS_DISABLE_FIREWALL', true );  // Firewall aussetzen
 define( 'FGS_DISABLE', true );           // Plugin komplett aussetzen
-Alternativ den Plugin-Ordner per FTP umbenennen (und ggf. wp-content/mu-plugins/fg-shield-loader.php löschen).
+Alternativ den Plugin-Ordner per FTP umbenennen (und ggf. wp-content/mu-plugins/wp-firewall-loader.php löschen).
 
 Wichtig: Die TOTP-Secrets werden mit einem aus den WordPress-Salts abgeleiteten Schlüssel verschlüsselt. Werden die Salts in wp-config.php geändert, müssen Authenticator-Apps neu eingerichtet werden (Passkeys und Backup-Codes funktionieren weiter). Optional kann ein eigener Schlüssel gesetzt werden: define( 'FGS_ENCRYPTION_KEY', '...' );
 

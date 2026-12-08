@@ -1,8 +1,10 @@
-# FG Shield – Firewall, 2FA & Passkeys für WordPress
+# WP Firewall & Anmeldeschutz – Firewall, 2FA & Passkeys für WordPress
 
-[![CI](https://github.com/Infactionfreddy/Wp-shield/actions/workflows/ci.yml/badge.svg)](https://github.com/Infactionfreddy/Wp-shield/actions/workflows/ci.yml)
-[![Security](https://github.com/Infactionfreddy/Wp-shield/actions/workflows/security.yml/badge.svg)](https://github.com/Infactionfreddy/Wp-shield/actions/workflows/security.yml)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Infactionfreddy/Wp-shield/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Infactionfreddy/Wp-shield)
+(bis 1.0.2 „FG Shield“)
+
+[![CI](https://github.com/Infactionfreddy/wp-firewall/actions/workflows/ci.yml/badge.svg)](https://github.com/Infactionfreddy/wp-firewall/actions/workflows/ci.yml)
+[![Security](https://github.com/Infactionfreddy/wp-firewall/actions/workflows/security.yml/badge.svg)](https://github.com/Infactionfreddy/wp-firewall/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Infactionfreddy/wp-firewall/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Infactionfreddy/wp-firewall)
 
 Sicherheits-Plugin für WordPress und WooCommerce – ohne externe Dienste und ohne Laufzeit-Abhängigkeiten.
 
@@ -17,10 +19,12 @@ Sicherheits-Plugin für WordPress und WooCommerce – ohne externe Dienste und o
 
 ## Installation
 
-1. Neueste `fg-shield-x.y.z.zip` unter [Releases](https://github.com/Infactionfreddy/Wp-shield/releases) herunterladen.
+1. Neueste `wp-firewall-x.y.z.zip` unter [Releases](https://github.com/Infactionfreddy/wp-firewall/releases) herunterladen.
 2. In WordPress: *Plugins → Installieren → Plugin hochladen* → aktivieren.
-3. *FG Shield → Übersicht*: Sicherheits-Checks durchgehen; hinter Cloudflare/Proxy die IP-Erkennung einstellen.
+3. *Sicherheit → Firewall & Anmeldung → Übersicht*: Sicherheits-Checks durchgehen; hinter Cloudflare/Proxy die IP-Erkennung einstellen.
 4. *Profil → Sicherheit*: Passkey hinzufügen und/oder Authenticator-App einrichten, Backup-Codes sichern.
+
+**Umstieg von FG Shield:** Ordner `wp-firewall` neben `fg-shield` hochladen und aktivieren. Das Plugin installiert zuerst den neuen Frühstart-Loader, meldet dann die alte Kopie ab und löscht den alten Loader und Ordner (ohne `uninstall.php`). Einstellungen, Protokoll, 2FA-Daten und Passkeys bleiben unverändert; die Firewall ist dabei nie aus. Die alte Adresse `admin.php?page=fg-shield` funktioniert weiter.
 
 Weitere Updates kommen automatisch über WordPress. Jedes Paket wird vor der Installation per Ed25519-Signatur geprüft.
 
@@ -50,4 +54,4 @@ composer run phpstan
 
 ## Lizenz
 
-GPL-2.0-or-later · © FG Production
+GPL-2.0-or-later · © infactionfreddy

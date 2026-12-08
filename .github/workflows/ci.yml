@@ -98,7 +98,7 @@ jobs:
             -e WORDPRESS_DB_HOST=db -e WORDPRESS_DB_USER=root -e WORDPRESS_DB_PASSWORD=root -e WORDPRESS_DB_NAME=wp \
             -e WORDPRESS_DEBUG=1 \
             -e WORDPRESS_CONFIG_EXTRA="define('WP_HOME','http://localhost:8088'); define('WP_SITEURL','http://localhost:8088'); define('DISABLE_WP_CRON', true); define('WP_DEBUG_LOG', true); define('WP_DEBUG_DISPLAY', false); define('FS_METHOD','direct');" \
-            -v "$GITHUB_WORKSPACE:/var/www/html/wp-content/plugins/fg-shield:ro" \
+            -v "$GITHUB_WORKSPACE:/var/www/html/wp-content/plugins/wp-firewall:ro" \
             wordpress:php8.3-apache
           docker cp tests/e2e/wpcli.php wp:/opt/wpcli.php
           # Apache auf Port 8088, damit Loopback-Tests im Container dieselbe URL nutzen.
@@ -108,9 +108,9 @@ jobs:
           docker exec wp sh -c "curl -sSfo /usr/local/bin/wp https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && chmod +x /usr/local/bin/wp"
           for i in $(seq 1 60); do docker exec wp wp --allow-root db check >/dev/null 2>&1 && break; sleep 2; done
           # Plugin ist schreibgeschützt eingebunden → beim Rechte-Setzen auslassen.
-          docker exec wp find /var/www/html/wp-content -path /var/www/html/wp-content/plugins/fg-shield -prune -o -exec chown www-data:www-data {} +
-          docker exec -u www-data wp wp core install --url=http://localhost:8088 --title="FG Shield CI" --admin_user=freddy --admin_password='Test-Passwort-2026!' --admin_email=freddy@example.de --skip-email
-          docker exec -u www-data wp wp plugin activate fg-shield
+          docker exec wp find /var/www/html/wp-content -path /var/www/html/wp-content/plugins/wp-firewall -prune -o -exec chown www-data:www-data {} +
+          docker exec -u www-data wp wp core install --url=http://localhost:8088 --title="WP Firewall CI" --admin_user=freddy --admin_password='Test-Passwort-2026!' --admin_email=freddy@example.de --skip-email
+          docker exec -u www-data wp wp plugin activate wp-firewall
           curl -sf -o /dev/null http://localhost:8088/ && echo "WordPress läuft"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -126,7 +126,7 @@ jobs:
         if: always()
         run: |
           docker exec wp sh -c 'cat /var/www/html/wp-content/debug.log 2>/dev/null' > debug.log || true
-          if grep -E "PHP (Fatal|Warning|Notice|Deprecated).*plugins/fg-shield" debug.log; then echo "::error::PHP-Meldungen aus FG Shield"; exit 1; fi
+          if grep -E "PHP (Fatal|Warning|Notice|Deprecated).*plugins/wp-firewall" debug.log; then echo "::error::PHP-Meldungen aus WP Firewall"; exit 1; fi
           echo "debug.log sauber"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

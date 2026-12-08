@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Updater {
 
-	const REPO      = 'Infactionfreddy/Wp-shield';
+	const REPO      = 'Infactionfreddy/wp-firewall';
 	const CACHE_KEY = 'fgs_update_release';
 	const CACHE_TTL = 6 * HOUR_IN_SECONDS;
 
@@ -94,7 +94,7 @@ class Updater {
 				'headers' => array(
 					'Accept'               => 'application/vnd.github+json',
 					'X-GitHub-Api-Version' => '2022-11-28',
-					'User-Agent'           => 'FG-Shield/' . FGS_VERSION . '; ' . home_url(),
+					'User-Agent'           => 'WP-Firewall/' . FGS_VERSION . '; ' . home_url(),
 				),
 			)
 		);
@@ -131,9 +131,9 @@ class Updater {
 			if ( ! self::is_own_download( $url ) ) {
 				continue; // Nur Assets genau dieses Repos.
 			}
-			if ( 'fg-shield-' . $version . '.zip' === $name ) {
+			if ( 'wp-firewall-' . $version . '.zip' === $name ) {
 				$zip = $url;
-			} elseif ( 'fg-shield-' . $version . '.zip.sig' === $name ) {
+			} elseif ( 'wp-firewall-' . $version . '.zip.sig' === $name ) {
 				$sig = $url;
 			}
 		}
@@ -213,10 +213,10 @@ class Updater {
 			return $result;
 		}
 		return (object) array(
-			'name'          => 'FG Shield – Firewall, 2FA & Passkeys',
+			'name'          => 'WP Firewall & Anmeldeschutz',
 			'slug'          => $args->slug,
 			'version'       => $release['version'],
-			'author'        => 'FG Production',
+			'author'        => 'infactionfreddy',
 			'homepage'      => 'https://github.com/' . self::REPO,
 			'requires'      => $release['requires'],
 			'tested'        => $release['tested'],
@@ -281,14 +281,14 @@ class Updater {
 			return $reply;
 		}
 		if ( ! self::is_own_download( (string) $package ) ) {
-			return new \WP_Error( 'fgs_update_source', 'FG Shield: Update-Quelle nicht vertrauenswürdig – abgebrochen.' );
+			return new \WP_Error( 'fgs_update_source', 'WP Firewall: Update-Quelle nicht vertrauenswürdig – abgebrochen.' );
 		}
 
 		if ( ! function_exists( 'download_url' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 		}
 		if ( $upgrader instanceof \WP_Upgrader ) {
-			$upgrader->skin->feedback( 'FG Shield: Paket wird heruntergeladen und Signatur geprüft …' );
+			$upgrader->skin->feedback( 'WP Firewall: Paket wird heruntergeladen und Signatur geprüft …' );
 		}
 
 		$file = download_url( $package, 300 );
@@ -302,7 +302,7 @@ class Updater {
 		if ( ! self::verify_file( $file, $signature ) ) {
 			wp_delete_file( $file );
 			Log::add( 'update_rejected', 'Update-Paket mit ungültiger oder fehlender Signatur verworfen', array( 'severity' => Log::CRITICAL, 'data' => array( 'package' => $package ) ) );
-			return new \WP_Error( 'fgs_update_signature', 'FG Shield: Die Signatur des Update-Pakets ist ungültig. Das Update wurde aus Sicherheitsgründen abgebrochen.' );
+			return new \WP_Error( 'fgs_update_signature', 'WP Firewall: Die Signatur des Update-Pakets ist ungültig. Das Update wurde aus Sicherheitsgründen abgebrochen.' );
 		}
 
 		Log::add( 'update_verified', 'Signiertes Update-Paket verifiziert', array( 'data' => array( 'package' => basename( $package ) ) ) );

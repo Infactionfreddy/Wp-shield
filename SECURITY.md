@@ -8,7 +8,7 @@ Sicherheitsupdates gibt es für die jeweils neueste Version. Installationen aktu
 
 Bitte **keine öffentlichen Issues** für Sicherheitslücken anlegen.
 
-Melde Funde vertraulich über **GitHub → Security → „Report a vulnerability“** (Private Vulnerability Reporting): <https://github.com/Infactionfreddy/Wp-shield/security/advisories/new> Hilfreich sind:
+Melde Funde vertraulich über **GitHub → Security → „Report a vulnerability“** (Private Vulnerability Reporting): <https://github.com/Infactionfreddy/wp-firewall/security/advisories/new> Hilfreich sind:
 
 - betroffene Version und Konfiguration
 - Schritte zur Reproduktion bzw. Proof of Concept

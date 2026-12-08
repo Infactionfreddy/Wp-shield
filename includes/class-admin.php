@@ -16,6 +16,9 @@ class Admin {
 
 	const SLUG = 'fg-shield';
 	const CAP  = 'manage_options';
+	/** Frühstart-Loader: aktueller und alter Dateiname (bis 1.0.2). */
+	const LOADER     = 'wp-firewall-loader.php';
+	const LOADER_ALT = 'fg-shield-loader.php';
 
 	/**
 	 * Instanz.
@@ -56,7 +59,17 @@ class Admin {
 	public function menu() {
 		$issues = Settings::get( 'htaccess_monitor' ) ? Htaccess::open_issues() : 0;
 		$badge  = $issues ? ' <span class="awaiting-mod">' . (int) $issues . '</span>' : '';
-		add_menu_page( 'FG Shield', 'FG Shield' . $badge, self::CAP, self::SLUG, array( $this, 'page' ), 'dashicons-shield', 80 );
+		$parent = wp_sicherheit_menue();
+		add_submenu_page( $parent, 'Firewall & Anmeldung', 'Firewall & Anmeldung', self::CAP, self::SLUG, array( $this, 'page' ) );
+		// Plakette mit Zähler am Hauptpunkt „Sicherheit“.
+		if ( $issues ) {
+			global $menu;
+			foreach ( (array) $menu as $k => $item ) {
+				if ( isset( $item[2] ) && $parent === $item[2] && false === strpos( $item[0], 'fgs-badge-top' ) ) {
+					$menu[ $k ][0] .= str_replace( 'awaiting-mod', 'awaiting-mod fgs-badge-top', $badge ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+				}
+			}
+		}
 	}
 
 	/**
@@ -65,7 +78,7 @@ class Admin {
 	 * @param string $hook Hook.
 	 */
 	public function assets( $hook ) {
-		if ( 'toplevel_page_' . self::SLUG !== $hook ) {
+		if ( false === strpos( (string) $hook, '_page_' . self::SLUG ) ) { // z. B. sicherheit_page_fg-shield
 			return;
 		}
 		wp_enqueue_style( 'fgs-admin', FGS_URL . 'assets/css/admin.css', array(), FGS_VERSION );
@@ -132,7 +145,7 @@ class Admin {
 		$proxy = IP::unconfigured_proxy_header();
 		if ( $proxy && ! get_user_meta( get_current_user_id(), 'fgs_dismiss_proxy', true ) ) {
 			printf(
-				'<div class="notice notice-warning"><p><strong>FG Shield:</strong> Ein Reverse-Proxy/CDN wurde erkannt (Header <code>%1$s</code>), ist aber nicht konfiguriert. Alle Besucher könnten dieselbe IP haben – Sperren würden dann alle treffen. <a href="%2$s">Jetzt einstellen</a></p></div>',
+				'<div class="notice notice-warning"><p><strong>WP Firewall:</strong> Ein Reverse-Proxy/CDN wurde erkannt (Header <code>%1$s</code>), ist aber nicht konfiguriert. Alle Besucher könnten dieselbe IP haben – Sperren würden dann alle treffen. <a href="%2$s">Jetzt einstellen</a></p></div>',
 				esc_html( $proxy ),
 				esc_url( $this->url( 'firewall' ) . '#ip' )
 			);
@@ -142,7 +155,7 @@ class Admin {
 			foreach ( isset( $status['files'] ) ? $status['files'] : array() as $f ) {
 				if ( in_array( $f['state'], array( 'new', 'missing', 'changed' ), true ) ) {
 					printf(
-						'<div class="notice notice-error"><p><strong>FG Shield:</strong> Die .htaccess-Datei (%1$s) wurde %2$s. <a href="%3$s">Prüfen, freigeben oder wiederherstellen</a></p></div>',
+						'<div class="notice notice-error"><p><strong>WP Firewall:</strong> Die .htaccess-Datei (%1$s) wurde %2$s. <a href="%3$s">Prüfen, freigeben oder wiederherstellen</a></p></div>',
 						esc_html( $f['label'] ),
 						esc_html( Htaccess::state_label( $f['state'] ) ),
 						esc_url( $this->url( 'htaccess' ) )
@@ -169,7 +182,7 @@ class Admin {
 		if ( ! isset( $tabs[ $tab ] ) ) {
 			$tab = 'dashboard';
 		}
-		echo '<div class="wrap fgs-wrap"><h1 class="fgs-title"><span class="dashicons dashicons-shield"></span> FG Shield <span class="fgs-version">' . esc_html( FGS_VERSION ) . '</span></h1>';
+		echo '<div class="wrap fgs-wrap"><h1 class="fgs-title"><span class="dashicons dashicons-shield"></span> WP Firewall &amp; Anmeldeschutz <span class="fgs-version">' . esc_html( FGS_VERSION ) . '</span></h1>';
 
 		$flash = get_transient( 'fgs_flash_' . get_current_user_id() );
 		if ( $flash ) {
@@ -316,7 +329,7 @@ class Admin {
 		$c = array();
 		$c[] = is_ssl() ? array( 'ok', 'HTTPS ist aktiv.' ) : array( 'bad', 'Die Website wird nicht über HTTPS aufgerufen. Passkeys und sichere Cookies benötigen HTTPS.' );
 		$c[] = 'protect' === Settings::get( 'waf_mode' ) ? array( 'ok', 'Firewall im Schutzmodus.' ) : array( 'warn', 'Firewall ist nicht im Schutzmodus.' );
-		$mu = defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/fg-shield-loader.php' );
+		$mu = defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/' . self::LOADER );
 		$c[] = $mu ? array( 'ok', 'Frühstart-Loader aktiv (Firewall läuft vor allen Plugins).' ) : array( 'warn', 'Frühstart-Loader nicht installiert – <a href="' . esc_url( $this->url( 'tools' ) ) . '">unter Werkzeuge installieren</a>.' );
 		$proxy = IP::unconfigured_proxy_header();
 		$c[] = $proxy ? array( 'bad', 'Proxy/CDN erkannt (' . esc_html( $proxy ) . '), IP-Quelle nicht konfiguriert. Erkannte IP: <code>' . esc_html( IP::get() ) . '</code>' ) : array( 'ok', 'IP-Erkennung: <code>' . esc_html( IP::get() ) . '</code> (Ihre aktuelle IP).' );
@@ -566,7 +579,7 @@ class Admin {
 		$post   = esc_url( admin_url( 'admin-post.php' ) );
 		$nonce  = wp_nonce_field( 'fgs_htaccess', '_wpnonce', true, false );
 
-		echo '<p class="fgs-intro">FG Shield speichert einen freigegebenen Referenzstand jeder .htaccess-Datei, prüft stündlich auf Abweichungen und typische Schadcode-Muster (Spam-Weiterleitungen, eingeschleuste PHP-Dateien) und kann den freigegebenen Stand mit einem Klick wiederherstellen. Jede Änderung wird per Loopback-Test geprüft und bei Serverfehlern automatisch zurückgenommen.</p>';
+		echo '<p class="fgs-intro">WP Firewall speichert einen freigegebenen Referenzstand jeder .htaccess-Datei, prüft stündlich auf Abweichungen und typische Schadcode-Muster (Spam-Weiterleitungen, eingeschleuste PHP-Dateien) und kann den freigegebenen Stand mit einem Klick wiederherstellen. Jede Änderung wird per Loopback-Test geprüft und bei Serverfehlern automatisch zurückgenommen.</p>';
 		printf(
 			'<form method="post" action="%1$s" class="fgs-inline">%2$s<input type="hidden" name="action" value="fgs_htaccess"><input type="hidden" name="do" value="check"><button class="button">Jetzt prüfen</button></form> <span class="description">Letzte Prüfung: %3$s</span>',
 			$post, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -810,7 +823,8 @@ class Admin {
 	 */
 	private function tab_tools() {
 		$post = esc_url( admin_url( 'admin-post.php' ) );
-		$mu   = defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/fg-shield-loader.php' );
+		$mu   = defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/' . self::LOADER );
+		$alt  = defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/' . self::LOADER_ALT );
 
 		echo '<div class="fgs-grid"><div class="fgs-panel"><h2>Frühstart-Loader</h2><p>Lädt die Firewall als Must-Use-Plugin vor allen anderen Plugins. Empfohlen, damit auch verwundbare Plugins geschützt sind, bevor sie Anfragen verarbeiten.</p>';
 		printf(
@@ -821,7 +835,11 @@ class Admin {
 			$mu ? '' : 'button-primary',
 			$mu ? 'Loader entfernen' : 'Loader installieren'
 		);
-		echo '<p class="description">Status: ' . ( $mu ? '<span class="fgs-badge fgs-badge-ok">installiert</span>' : 'nicht installiert' ) . '</p></div>';
+		echo '<p class="description">Status: ' . ( $mu ? '<span class="fgs-badge fgs-badge-ok">installiert</span>' : 'nicht installiert' ) . '</p>';
+		if ( $alt ) {
+			echo '<p class="description">Alter Loader <code>' . esc_html( self::LOADER_ALT ) . '</code> gefunden (alt). Er wird beim Umstieg entfernt; „Loader installieren“ ersetzt ihn durch den neuen.</p>';
+		}
+		echo '</div>';
 
 		echo '<div class="fgs-panel"><h2>Notfall-Zugang</h2><p>Falls Sie sich aussperren, eine dieser Zeilen in <code>wp-config.php</code> einfügen:</p><pre class="fgs-pre">define( \'FGS_DISABLE_2FA\', true );       // 2FA aussetzen
 define( \'FGS_DISABLE_FIREWALL\', true );  // Firewall aussetzen
@@ -1035,17 +1053,22 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 		$this->require_cap();
 		check_admin_referer( 'fgs_mu' );
 		$do     = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
-		$target = WPMU_PLUGIN_DIR . '/fg-shield-loader.php';
+		$target = WPMU_PLUGIN_DIR . '/' . self::LOADER;
+		$alt    = WPMU_PLUGIN_DIR . '/' . self::LOADER_ALT;
 		if ( 'install' === $do ) {
 			if ( ! is_dir( WPMU_PLUGIN_DIR ) ) {
 				wp_mkdir_p( WPMU_PLUGIN_DIR );
 			}
-			$src  = (string) file_get_contents( FGS_DIR . 'mu-loader/fg-shield-loader.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			$src  = (string) file_get_contents( FGS_DIR . 'mu-loader/' . self::LOADER ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 			$src  = str_replace( '__FGS_PLUGIN_BASENAME__', plugin_basename( FGS_FILE ), $src );
 			$ok   = $src && false !== file_put_contents( $target, $src ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			if ( $ok && file_exists( $alt ) ) {
+				wp_delete_file( $alt ); // erst nach dem erfolgreichen Schreiben des neuen Loaders
+			}
 			$this->flash( $ok ? 'Frühstart-Loader installiert.' : 'Konnte nicht in ' . esc_html( WPMU_PLUGIN_DIR ) . ' schreiben.', $ok ? 'success' : 'error' );
 		} else {
 			wp_delete_file( $target );
+			wp_delete_file( $alt );
 			$this->flash( 'Frühstart-Loader entfernt.' );
 		}
 		$this->back( 'tools' );
@@ -1059,7 +1082,7 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 		check_admin_referer( 'fgs_export' );
 		nocache_headers();
 		header( 'Content-Type: application/json; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="fg-shield-' . sanitize_file_name( wp_parse_url( home_url(), PHP_URL_HOST ) ) . '-' . gmdate( 'Ymd' ) . '.json"' );
+		header( 'Content-Disposition: attachment; filename="wp-firewall-' . sanitize_file_name( wp_parse_url( home_url(), PHP_URL_HOST ) ) . '-' . gmdate( 'Ymd' ) . '.json"' );
 		echo wp_json_encode( array( 'plugin' => 'fg-shield', 'version' => FGS_VERSION, 'settings' => Settings::all() ), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 		exit;
 	}
@@ -1092,7 +1115,7 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 		check_admin_referer( 'fgs_log_export' );
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="fg-shield-log-' . gmdate( 'Ymd-His' ) . '.csv"' );
+		header( 'Content-Disposition: attachment; filename="wp-firewall-log-' . gmdate( 'Ymd-His' ) . '.csv"' );
 		$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		fwrite( $out, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 		fputcsv( $out, array( 'Zeit', 'Ereignis', 'Stufe', 'IP', 'Benutzer-ID', 'Benutzername', 'Meldung', 'URL', 'Daten' ), ';' );
@@ -1137,7 +1160,7 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 	public function handle_test_mail() {
 		$this->require_cap();
 		check_admin_referer( 'fgs_test_mail' );
-		$ok = wp_mail( wp_get_current_user()->user_email, '[FG Shield] Testmail', "Der E-Mail-Versand funktioniert.\n\n" . home_url() );
+		$ok = wp_mail( wp_get_current_user()->user_email, '[WP Firewall] Testmail', "Der E-Mail-Versand funktioniert.\n\n" . home_url() );
 		$this->flash( $ok ? 'Testmail gesendet – bitte Posteingang (und Spam) prüfen.' : 'wp_mail() meldet einen Fehler. Bitte SMTP konfigurieren.', $ok ? 'success' : 'error' );
 		$this->back( 'tools' );
 	}
