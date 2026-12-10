@@ -45,7 +45,7 @@ class Profile {
 		add_action( 'edit_user_profile', array( $this, 'render' ), 1 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 
-		foreach ( array( 'totp_begin', 'totp_confirm', 'totp_disable', 'email_toggle', 'backup_generate', 'trust_revoke', 'tfa_reset' ) as $action ) {
+		foreach ( array( 'totp_begin', 'totp_confirm', 'totp_disable', 'email_toggle', 'backup_generate', 'trust_revoke', 'tfa_reset', 'passkey_only' ) as $action ) {
 			add_action( 'wp_ajax_fgs_' . $action, array( $this, 'ajax_' . $action ) );
 		}
 	}
@@ -123,6 +123,28 @@ class Profile {
 							<p><button type="button" class="button button-primary" data-fgs-passkey-add data-nonce="<?php echo esc_attr( $nonce ); ?>">Passkey hinzufügen</button></p>
 						<?php endif; ?>
 						<p class="fgs-passkey-status" aria-live="polite"></p>
+					</td>
+				</tr>
+				<?php endif; ?>
+
+				<?php if ( Settings::get( 'tfa_allow_passkey' ) && Settings::get( 'passkey_passwordless' ) ) : ?>
+				<tr id="fgs-passkey-only">
+					<th scope="row">Nur mit Passkey anmelden</th>
+					<td>
+						<?php
+						$only  = (bool) get_user_meta( $user->ID, Passkeys::META_ONLY, true );
+						$min   = Passkeys::only_min();
+						$count = Passkeys::count_for_user( $user->ID );
+						?>
+						<p><span class="fgs-badge <?php echo $only ? 'fgs-badge-ok' : ''; ?>"><?php echo $only ? 'Aktiv' : 'Aus'; ?></span>
+						<?php if ( $only || ( $is_self && $count >= $min ) ) : ?>
+							<button type="button" class="button" data-fgs-action="passkey_only" data-enable="<?php echo $only ? '0' : '1'; ?>"><?php echo $only ? 'Passwort-Anmeldung wieder erlauben' : 'Einschalten'; ?></button>
+						<?php endif; ?></p>
+						<p class="description">Mit dieser Einstellung wird die Anmeldung mit Benutzername und Passwort für dieses Konto abgewiesen; nur noch „Mit Passkey anmelden“ funktioniert.
+						<?php if ( ! $only && $count < $min ) : ?>
+							<strong>Erst ab <?php echo (int) $min; ?> Passkeys möglich</strong> (z. B. Handy und Computer), damit Sie bei einem verlorenen Gerät nicht ausgesperrt werden.
+						<?php endif; ?>
+						Notfall: <code>define( 'FGS_DISABLE_PASSKEY_ONLY', true );</code> in der wp-config.php hebt die Einstellung für alle auf.</p>
 					</td>
 				</tr>
 				<?php endif; ?>
@@ -326,6 +348,29 @@ class Profile {
 		delete_user_meta( $user->ID, Two_Factor::META_TOTP );
 		delete_user_meta( $user->ID, Two_Factor::META_TOTP_LAST );
 		Log::add( 'tfa_disabled', 'Authenticator-App entfernt', array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'data' => array( 'by' => get_current_user_id() ) ) );
+		wp_send_json_success( array( 'reload' => true ) );
+	}
+
+	/**
+	 * „Nur mit Passkey anmelden“ ein-/ausschalten. Einschalten nur für das eigene Konto und nur mit genug Passkeys;
+	 * Ausschalten darf auch ein Administrator (mit seinem Passwort).
+	 */
+	public function ajax_passkey_only() {
+		$enable = ! empty( $_POST['enable'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$user   = self::guard( $enable, true );
+		if ( $enable ) {
+			if ( ! Settings::get( 'passkey_passwordless' ) ) {
+				wp_send_json_error( array( 'message' => 'Die passwortlose Anmeldung ist in den Einstellungen ausgeschaltet.' ), 400 );
+			}
+			if ( Passkeys::count_for_user( $user->ID ) < Passkeys::only_min() ) {
+				wp_send_json_error( array( 'message' => sprintf( 'Bitte zuerst mindestens %d Passkeys einrichten.', Passkeys::only_min() ) ), 400 );
+			}
+			update_user_meta( $user->ID, Passkeys::META_ONLY, 1 );
+			Log::add( 'tfa_enabled', 'Anmeldung nur mit Passkey eingeschaltet', array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login ) );
+		} else {
+			delete_user_meta( $user->ID, Passkeys::META_ONLY );
+			Log::add( 'tfa_disabled', 'Anmeldung nur mit Passkey ausgeschaltet', array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login ) );
+		}
 		wp_send_json_success( array( 'reload' => true ) );
 	}
 

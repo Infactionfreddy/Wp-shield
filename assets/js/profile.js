@@ -80,6 +80,11 @@
 			if (!window.confirm('Neue Backup-Codes erzeugen? Alle bisherigen Codes werden ungültig.')) { return Promise.resolve(); }
 			return call('fgs_backup_generate').then(function (d) { showCodes(d.codes); });
 		},
+		passkey_only: function (btn) {
+			var enable = btn.getAttribute('data-enable') === '1';
+			if (enable && !window.confirm('Danach funktioniert die Anmeldung mit Passwort für Ihr Konto nicht mehr. Funktionieren wirklich beide Passkeys auf Ihren Geräten?')) { return Promise.resolve(); }
+			return call('fgs_passkey_only', { enable: enable ? '1' : '' }).then(reload);
+		},
 		trust_revoke: function () { return call('fgs_trust_revoke').then(reload); },
 		tfa_reset: function () {
 			if (!window.confirm('Alle Zwei-Faktor-Methoden und Passkeys dieses Benutzers löschen?')) { return Promise.resolve(); }

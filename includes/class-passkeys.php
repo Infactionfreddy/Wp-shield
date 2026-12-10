@@ -40,6 +40,7 @@ class Passkeys {
 	 * Hooks.
 	 */
 	public function register() {
+		add_filter( 'authenticate', array( $this, 'block_password' ), 40, 3 );
 		if ( ! Settings::get( 'tfa_allow_passkey' ) ) {
 			return;
 		}
@@ -169,6 +170,50 @@ class Passkeys {
 		return $row ? $row : null;
 	}
 
+	/** Benutzer-Meta: Anmeldung nur mit Passkey (vom Konto selbst eingeschaltet). */
+	const META_ONLY = 'fgs_passkey_only';
+	/**
+	 * Mindestzahl Passkeys, damit „nur Passkey“ eingeschaltet werden darf (Schutz vor Aussperren).
+	 *
+	 * @return int
+	 */
+	public static function only_min() {
+		return max( 1, (int) apply_filters( 'fgs_passkey_only_min', 2 ) );
+	}
+	/**
+	 * Gilt für dieses Konto „nur Passkey“? Fällt automatisch aus, wenn kein Passkey mehr da ist,
+	 * die passwortlose Anmeldung abgeschaltet wurde oder FGS_DISABLE_PASSKEY_ONLY gesetzt ist.
+	 *
+	 * @param int $user_id Benutzer.
+	 * @return bool
+	 */
+	public static function only_active( $user_id ) {
+		if ( defined( 'FGS_DISABLE_PASSKEY_ONLY' ) && FGS_DISABLE_PASSKEY_ONLY ) {
+			return false;
+		}
+		if ( ! Settings::get( 'passkey_passwordless' ) || ! Settings::get( 'tfa_allow_passkey' ) ) {
+			return false;
+		}
+		return (bool) get_user_meta( $user_id, self::META_ONLY, true ) && self::count_for_user( $user_id ) > 0;
+	}
+	/**
+	 * Passwort-Anmeldung für „nur Passkey“-Konten abweisen. Erst nach richtigem Passwort, damit die
+	 * Fehlermeldung nichts über fremde Konten verrät. Anwendungspasswörter (REST/XML-RPC) bleiben erlaubt.
+	 *
+	 * @param mixed  $user     Ergebnis.
+	 * @param string $username Benutzer.
+	 * @param string $password Passwort.
+	 * @return mixed
+	 */
+	public function block_password( $user, $username, $password ) {
+		if ( ! $user instanceof \WP_User || did_action( 'application_password_did_authenticate' ) ) {
+			return $user;
+		}
+		if ( self::only_active( $user->ID ) ) {
+			return new \WP_Error( 'fgs_passkey_only', '<strong>Hinweis:</strong> Dieses Konto meldet sich nur mit Passkey an. Bitte „Mit Passkey anmelden“ verwenden.' );
+		}
+		return $user;
+	}
 	/**
 	 * Alle Passkeys eines Benutzers löschen.
 	 *
@@ -178,6 +223,7 @@ class Passkeys {
 		global $wpdb;
 		$wpdb->delete( self::table(), array( 'user_id' => (int) $user_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		delete_user_meta( $user_id, self::META_HANDLE );
+		delete_user_meta( $user_id, self::META_ONLY );
 	}
 
 	/* ---------------------------------------------------------------------
