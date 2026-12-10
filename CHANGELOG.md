@@ -2,6 +2,14 @@
 
 Alle relevanten Änderungen an WP Firewall & Anmeldeschutz (bis 1.0.2 „FG Shield“). Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [1.2.0] – 2026-12-10
+
+### Neu
+- Reiter Statistik, Live, Anmeldeschutz und Herkunft; Dashboard-Widget „Firewall: Lage“; Spalte „Benutzerart“ im Protokoll.
+- „Nur mit Passkey anmelden“ (pro Konto, ab 2 Passkeys und erfolgreicher Test-Anmeldung; Notausgang `FGS_DISABLE_PASSKEY_ONLY`).
+- Länder-Erkennung lokal (DB-IP Lite, monatlich geladen, Standard aus); eigener MMDB-Leser, nur Ländercode im Protokoll (DB-Version 3).
+- Datenschutz: Protokoll-Standard 30 Tage (vorher 90; alter Standard wird einmalig umgestellt), IPs nach 7 Tagen gekürzt; Textbausteine in DATENSCHUTZ.md.
+
 ## [1.1.0] – 2026-12-08
 
 ### Geändert
