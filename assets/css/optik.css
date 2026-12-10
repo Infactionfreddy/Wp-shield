@@ -1,0 +1,33 @@
+/* WP Firewall: Statistik (Entwurf #278). Gehört zu diesem Plugin, nutzt keine fremden Dateien. Farben: je Art fest, in Hell geprüft (Validator). */
+.fgso{--c1:#f47230;--c2:#6a4ce2;--c3:#00b894;--c4:#f2a600;--gast:#8c8f94;--kunde:#257de0;--admin:#ee7fac;--seq:#257de0;--lo:#e8f1fd;--hi:#1757ac;--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d;--ink:#1d2327;--ink2:#646970;--line:#dcdcde;--grid:#eceef0;--axis:#c2c4c8;--track:#e9eaec;--acc:#3858e9;--hov:rgba(56,88,233,.07);font-variant-numeric:tabular-nums}
+.fgso *{box-sizing:border-box}
+.fgso-kopf{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.fgso-live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#007017}.fgso-live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--good);animation:fgso-p 1.6s infinite}
+@keyframes fgso-p{50%{opacity:.25}}
+.fgso-zeitraum{display:inline-flex;border:1px solid #c3c4c7;border-radius:6px;overflow:hidden;background:#fff}.fgso-zeitraum button{border:0;background:none;padding:6px 14px;font:inherit;cursor:pointer;color:#50575e}.fgso-zeitraum button[aria-pressed=true]{background:#1d2327;color:#fff}
+.fgso-kacheln{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:0 0 16px}
+.fgso-kachel{position:relative;background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px 12px}
+.fgso-kachel::before{content:"";position:absolute;left:16px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--line)}
+.fgso-kachel.ok::before{background:var(--good)}.fgso-kachel.warn::before{background:var(--warn)}.fgso-kachel.rot::before{background:var(--crit)}
+.fgso-kachel b{display:block;margin-top:16px;font-size:28px;line-height:1.1;font-weight:600}.fgso-kachel span{color:var(--ink2);font-size:13px}
+.fgso-karte{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 16px}
+.fgso-karte>.fgso-kh,.fgso-kh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px}
+.fgso-karte h2{margin:0 0 6px;padding:0;font-size:15px;font-weight:600}.fgso-kh h2{margin:0}
+.fgso-lk{border:0;background:none;color:var(--acc);font:inherit;font-size:12px;cursor:pointer;padding:2px 4px}
+.fgso-sub{color:var(--ink2);font-size:12px;margin:6px 0 0}
+.fgso-zwei{display:grid;grid-template-columns:1fr 1fr;gap:16px}.fgso-zwei>*{min-width:0}
+.fgso svg{display:block;max-width:100%}
+.fgso-leg{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin-top:10px}.fgso-leg span{display:inline-flex;align-items:center;gap:6px}.fgso-leg i{display:inline-block;width:10px;height:10px;border-radius:3px}.fgso-leg b{color:var(--ink);font-weight:600}
+.fgso-dt{display:none;max-height:260px;overflow:auto}.fgso table.fgso-t{border-collapse:collapse;width:100%;font-size:12px}.fgso-t th,.fgso-t td{text-align:left;padding:6px 8px;border-bottom:1px solid #f0f0f1}.fgso-t th{color:var(--ink2);font-weight:600}.fgso-t .n{text-align:right}
+.fgso-rk{margin:9px 0}.fgso-rk .z{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:4px}.fgso-rk .z span{overflow-wrap:anywhere}.fgso-rk .z b{font-weight:600}
+.fgso-rk .t{height:6px;border-radius:99px;background:var(--track)}.fgso-rk .t i{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--seq)}
+.fgso-seg{display:flex;gap:2px;height:14px;margin:8px 0 4px}.fgso-seg i{display:block;height:100%;border-radius:2px}.fgso-seg i:first-child{border-radius:7px 2px 2px 7px}.fgso-seg i:last-child{border-radius:2px 7px 7px 2px}
+.fgso-ev{width:100%;font-size:13px;border-collapse:collapse}.fgso-ev td{padding:5px 6px}.fgso-ev td:first-child{width:18px}.fgso-ev i{display:block;width:10px;height:10px;border-radius:3px}.fgso-ev .n{text-align:right}
+.fgso-leer{color:var(--ink2);padding:24px 0;text-align:center}
+.fgso-fehler{background:#fcf0f1;border-left:4px solid #d63638;padding:8px 12px;margin:0 0 12px}
+.fgso .pt .hit{fill:transparent}.fgso .pt:hover .hit{fill:var(--hov)}.fgso .bar:hover{opacity:.85}
+.fgso-tip{position:fixed;z-index:100000;pointer-events:none;opacity:0;background:#1d2327;color:#fff;border-radius:6px;padding:7px 10px;font-size:12px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.18);max-width:260px;transition:opacity .08s}
+.fgso-tip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+@media (forced-colors:active){.fgso-seg i{border:1px solid CanvasText}}
+@media (max-width:1100px){.fgso-kacheln{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:782px){.fgso-kacheln{grid-template-columns:1fr 1fr}.fgso-zwei{grid-template-columns:1fr}.fgso-kachel b{font-size:24px}.fgso-karte{padding:14px}}

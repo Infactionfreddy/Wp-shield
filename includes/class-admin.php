@@ -84,6 +84,20 @@ class Admin {
 		}
 		wp_enqueue_style( 'fgs-admin', FGS_URL . 'assets/css/admin.css', array(), FGS_VERSION );
 		wp_enqueue_style( 'wp-plg', FGS_URL . 'assets/wp-plg.css', array(), FGS_VERSION );
+		if ( isset( $_GET['tab'] ) && 'statistik' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			wp_enqueue_style( 'fgs-optik', FGS_URL . 'assets/css/optik.css', array(), FGS_VERSION );
+			wp_enqueue_script( 'fgs-statistik', FGS_URL . 'assets/js/statistik.js', array(), FGS_VERSION, true );
+			wp_localize_script(
+				'fgs-statistik',
+				'fgsStat',
+				array(
+					'url'        => rest_url( Stats::ROUTE_NS . '/statistik' ),
+					'nonce'      => wp_create_nonce( 'wp_rest' ),
+					'locale'     => str_replace( '_', '-', get_user_locale() ),
+					'wochentage' => array( 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So' ),
+				)
+			);
+		}
 	}
 
 	/**
@@ -125,6 +139,7 @@ class Admin {
 	private function tabs() {
 		return array(
 			'dashboard' => 'Übersicht',
+			'statistik' => 'Statistik',
 			'firewall'  => 'Firewall',
 			'login'     => 'Anmeldung & 2FA',
 			'htaccess'  => '.htaccess',
@@ -239,6 +254,9 @@ class Admin {
 			case 'log':
 				$this->tab_log();
 				break;
+			case 'statistik':
+				$this->tab_statistik();
+				break;
 			case 'tools':
 				$this->tab_tools();
 				break;
@@ -309,6 +327,39 @@ class Admin {
 		echo '<div class="fgs-panel"><h2>Letzte Warnungen</h2>';
 		$this->log_table( $recent['rows'] );
 		echo '<p><a class="button" href="' . esc_url( $this->url( 'log' ) ) . '">Gesamtes Protokoll</a></p></div>';
+	}
+
+	/**
+	 * Statistik: Gerüst, die Zahlen und Grafiken holt statistik.js aus der REST-Route.
+	 */
+	private function tab_statistik() {
+		$cov = $this->tfa_coverage();
+		$k   = static function ( $key, $label, $class ) {
+			printf( '<div class="fgso-kachel %1$s"><b data-k="%2$s">–</b><span>%3$s</span></div>', esc_attr( $class ), esc_attr( $key ), esc_html( $label ) );
+		};
+		echo '<div class="fgso" id="fgso"><div class="fgso-fehler" id="fgso-fehler" hidden></div>';
+		echo '<div class="fgso-kopf"><span class="fgso-live">live, aktualisiert alle 30 Sekunden (nur bei sichtbarem Reiter)</span><span class="fgso-zeitraum" role="group" aria-label="Zeitraum"><button type="button" aria-pressed="true" data-z="24">24 Std.</button><button type="button" aria-pressed="false" data-z="168">7 Tage</button><button type="button" aria-pressed="false" data-z="720">30 Tage</button></span></div>';
+		echo '<div class="fgso-kacheln">';
+		$k( 'angriffe', 'Angriffe erkannt', 'rot' );
+		$k( 'wuerde_blocken', 'würde im Schutzmodus blocken', 'warn' );
+		$k( 'login_ok', 'Anmeldungen', 'ok' );
+		$k( 'login_falsch', 'falsche Anmeldungen', '' );
+		printf( '<div class="fgso-kachel %1$s"><b>%2$s</b><span>Pflichtkonten mit 2FA</span></div>', $cov[0] === $cov[1] ? 'ok' : 'rot', esc_html( $cov[0] . ' / ' . $cov[1] ) );
+		echo '</div>';
+		$karte = static function ( $titel, $id, $tabelle = false, $alt = '' ) {
+			printf( '<div class="fgso-karte"><div class="fgso-kh"><h2>%1$s</h2>%2$s</div><div id="%3$s" data-alt="%4$s"></div></div>', esc_html( $titel ), $tabelle ? '<button type="button" class="fgso-lk" data-for="' . esc_attr( $id ) . '">Tabelle</button>' : '', esc_attr( $id ), esc_attr( $alt ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		};
+		$karte( 'Erkannte Ereignisse nach Art', 'fgso-c1', true, 'Ereignisse nach Art im Zeitverlauf' );
+		echo '<div class="fgso-zwei">';
+		$karte( 'Anmeldungen', 'fgso-c2', true, 'Anmeldungen nach Ergebnis' );
+		$karte( 'Ereignisse nach Benutzerart', 'fgso-art' );
+		$karte( 'Häufigste Angriffsmuster', 'fgso-muster' );
+		$karte( 'Auffällige IPs (gekürzt)', 'fgso-ips' );
+		$karte( 'Wann wird angegriffen? (30 Tage)', 'fgso-hm' );
+		$karte( 'Was wird angegriffen?', 'fgso-ziele' );
+		$karte( 'Anteil nach Art', 'fgso-ev' );
+		$karte( 'Aktive Sperren', 'fgso-sperren' );
+		echo '</div><p class="description">Ausgewertet wird das Protokoll der Firewall (Sperren, Lernmodus-Treffer, Anmeldungen, Rate-Limit, 404-Flut). Normale Seitenaufrufe werden nicht mitgezählt. IPs sind gekürzt; vollständige stehen im Protokoll.</p></div>';
 	}
 
 	/**

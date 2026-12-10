@@ -51,4 +51,6 @@ pruefe( 'IPv6 gekürzt', Stats::mask_ip( '2001:db8:abcd:1::5' ), '2001:db8:abcd:
 pruefe( 'ungültige IP leer', Stats::mask_ip( 'abc' ), '' );
 $p = Stats::merge_pfade( array( array( 'uri' => '/?s=union+select+a', 'c' => 2 ), array( 'uri' => '/?s=union+select+b', 'c' => 3 ), array( 'uri' => '/wp-login.php', 'c' => 4 ) ) );
 pruefe( 'Pfade ohne Suchanteil zusammengefasst', $p, array( array( 'pfad' => '/', 'treffer' => 5 ), array( 'pfad' => '/wp-login.php', 'treffer' => 4 ) ) );
+$g = Stats::gesperrt( array( array( 'reason' => 'waf', 'expires' => 99 ), array( 'reason' => 'waf', 'expires' => 5 ), array( 'reason' => 'manual', 'expires' => 0 ) ) );
+pruefe( 'Sperren nach Grund gezählt', $g, array( 'gesamt' => 3, 'dauerhaft' => 1, 'gruende' => array( 'waf' => 2, 'manual' => 1 ) ) );
 exit( $fehler ? 1 : 0 );

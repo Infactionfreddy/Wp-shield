@@ -97,6 +97,7 @@ class Stats {
 		$out['ziele']  = self::top_ziele( $now - $hours * HOUR_IN_SECONDS );
 		$out['muster'] = self::top_muster( $now - $hours * HOUR_IN_SECONDS );
 		$out['modus']  = (string) Settings::get( 'waf_mode' );
+		$out['gesperrt'] = self::gesperrt( Blocklist::active() );
 		set_transient( $key, $out, 30 );
 		return $out;
 	}
@@ -196,6 +197,24 @@ class Stats {
 			'kacheln'  => $kacheln,
 			'heatmap'  => $heat,
 		);
+	}
+	/**
+	 * Aktive Sperren nach Grund zählen (ohne IPs).
+	 *
+	 * @param array $rows Zeilen aus Blocklist::active().
+	 * @return array Grund => Anzahl, dazu dauerhaft.
+	 */
+	public static function gesperrt( array $rows ) {
+		$out = array( 'gesamt' => 0, 'dauerhaft' => 0, 'gruende' => array() );
+		foreach ( $rows as $r ) {
+			$g = (string) ( $r['reason'] ?? 'manual' );
+			$out['gruende'][ $g ] = ( $out['gruende'][ $g ] ?? 0 ) + 1;
+			$out['gesamt']++;
+			if ( empty( $r['expires'] ) ) {
+				$out['dauerhaft']++;
+			}
+		}
+		return $out;
 	}
 	/**
 	 * IP für die Anzeige kürzen: IPv4 ohne letztes Oktett, IPv6 nur die ersten drei Blöcke.
