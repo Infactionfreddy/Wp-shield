@@ -86,6 +86,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Admin::instance()->register();
+			Widget::register();
 		}
 	}
 
