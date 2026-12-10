@@ -41,6 +41,7 @@ class Passkeys {
 	 */
 	public function register() {
 		add_filter( 'authenticate', array( $this, 'block_password' ), 40, 3 );
+		add_action( 'application_password_did_authenticate', array( $this, 'merke_anwendungspasswort' ) );
 		if ( ! Settings::get( 'tfa_allow_passkey' ) ) {
 			return;
 		}
@@ -205,8 +206,20 @@ class Passkeys {
 	 * @param string $password Passwort.
 	 * @return mixed
 	 */
+	/** @var array Konten, die in dieser Anfrage mit Anwendungspasswort angemeldet wurden (nicht anfragenweit, sondern je Konto: XML-RPC-Multicall). */
+	public static $app_pw_users = array();
+	/**
+	 * Anwendungspasswort erfolgreich geprüft: genau dieses Konto vormerken.
+	 *
+	 * @param \WP_User $user Konto.
+	 */
+	public function merke_anwendungspasswort( $user ) {
+		if ( $user instanceof \WP_User ) {
+			self::$app_pw_users[ $user->ID ] = true;
+		}
+	}
 	public function block_password( $user, $username, $password ) {
-		if ( ! $user instanceof \WP_User || did_action( 'application_password_did_authenticate' ) ) {
+		if ( ! $user instanceof \WP_User || isset( self::$app_pw_users[ $user->ID ] ) ) {
 			return $user;
 		}
 		if ( self::only_active( $user->ID ) ) {

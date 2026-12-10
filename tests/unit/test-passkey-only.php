@@ -35,9 +35,11 @@ pruefe( 'Passwort-Anmeldung wird abgewiesen', $r instanceof WP_Error && 'fgs_pas
 pruefe( 'anderes Konto bleibt unberührt', $p->block_password( new WP_User( 2 ), 'a', 'b' ) instanceof WP_User, true );
 $e = new WP_Error( 'falsch' );
 pruefe( 'falsches Passwort: Fehler bleibt unverändert (kein Hinweis auf Passkey-only)', $p->block_password( $e, 'a', 'b' ), $e );
-$GLOBALS['app_pw'] = true;
-pruefe( 'Anwendungspasswort (REST) bleibt erlaubt', $p->block_password( new WP_User( 1 ), 'a', 'b' ) instanceof WP_User, true );
-$GLOBALS['app_pw'] = false;
+$p->merke_anwendungspasswort( new WP_User( 2 ) );
+pruefe( 'Multicall: Anwendungspasswort eines anderen Kontos schaltet Passkey-only nicht ab', $p->block_password( new WP_User( 1 ), 'a', 'b' ) instanceof WP_Error, true );
+$p->merke_anwendungspasswort( new WP_User( 1 ) );
+pruefe( 'Anwendungspasswort (REST) für dasselbe Konto bleibt erlaubt', $p->block_password( new WP_User( 1 ), 'a', 'b' ) instanceof WP_User, true );
+Passkeys::$app_pw_users = array();
 define( 'FGS_DISABLE_PASSKEY_ONLY', true );
 pruefe( 'Notausschalter hebt es auf', Passkeys::only_active( 1 ), false );
 exit( $fehler ? 1 : 0 );
