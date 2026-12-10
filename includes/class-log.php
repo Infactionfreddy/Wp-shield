@@ -28,6 +28,7 @@ class Log {
 			'login_success'      => 'Anmeldung erfolgreich',
 			'login_failed'       => 'Anmeldung fehlgeschlagen',
 			'login_lockout'      => 'IP nach Fehlversuchen gesperrt',
+			'login_unlock'       => 'Anmeldesperre aufgehoben',
 			'login_passkey_only' => 'Passwort bei Passkey-Konto abgewiesen',
 			'login_blocked_user' => 'Gesperrter Benutzername versucht',
 			'tfa_challenge'      => '2FA angefordert',

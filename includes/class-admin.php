@@ -48,7 +48,7 @@ class Admin {
 		add_action( 'admin_notices', array( $this, 'global_notices' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( FGS_FILE ), array( $this, 'action_links' ) );
 
-		foreach ( array( 'save', 'block_add', 'block_remove', 'allow_self', 'htaccess', 'mu', 'export', 'import', 'log_export', 'log_clear', 'test_mail', 'update_check', 'geoip' ) as $a ) {
+		foreach ( array( 'save', 'block_add', 'block_remove', 'allow_self', 'htaccess', 'mu', 'export', 'import', 'log_export', 'log_clear', 'test_mail', 'update_check', 'geoip', 'login_unlock' ) as $a ) {
 			add_action( 'admin_post_fgs_' . $a, array( $this, 'handle_' . $a ) );
 		}
 	}
@@ -809,6 +809,8 @@ class Admin {
 		}
 		echo '</div></div>';
 
+		$this->login_locks_panel( $post );
+
 		$rows = Blocklist::active();
 		echo '<div class="fgs-panel"><h2>Aktive Sperren (' . count( $rows ) . ')</h2>';
 		if ( ! $rows ) {
@@ -1127,6 +1129,55 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 			$this->flash( $r[1], $r[0] ? 'success' : 'error' );
 		}
 		$this->back( 'herkunft' );
+	}
+
+	/**
+	 * Panel: aktuell für Anmeldungen gesperrte IPs (Zähler, nicht in der Sperrliste).
+	 *
+	 * @param string $post admin-post-URL.
+	 */
+	private function login_locks_panel( $post ) {
+		$seit = time() - (int) Settings::get( 'login_lockout' );
+		$ips  = array();
+		foreach ( Log::query( array( 'event' => 'login_lockout', 'per_page' => 50 ) )['rows'] ?? array() as $r ) {
+			if ( '' !== $r['ip'] && (int) $r['created'] >= $seit && Blocklist::count( 'lock:' . $r['ip'] ) > 0 ) {
+				$ips[ $r['ip'] ] = (int) $r['created'];
+			}
+		}
+		echo '<div class="fgs-panel"><h2>Gesperrte Anmeldungen (' . count( $ips ) . ')</h2>';
+		if ( ! $ips ) {
+			echo '<p>Keine IP ist gerade für Anmeldungen gesperrt.</p></div>';
+			return;
+		}
+		echo '<table class="widefat striped"><thead><tr><th>IP</th><th>Gesperrt seit</th><th></th></tr></thead><tbody>';
+		foreach ( $ips as $ip => $t ) {
+			printf(
+				'<tr><td><code>%1$s</code></td><td>%2$s</td><td><form method="post" action="%3$s" class="fgs-inline">%4$s<input type="hidden" name="action" value="fgs_login_unlock"><input type="hidden" name="ip" value="%1$s"><button class="button button-small">Aufheben</button></form></td></tr>',
+				esc_attr( $ip ),
+				esc_html( wp_date( 'd.m.Y H:i', $t ) ),
+				$post, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				wp_nonce_field( 'fgs_login_unlock', '_wpnonce', true, false ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			);
+		}
+		echo '</tbody></table></div>';
+	}
+
+	/**
+	 * Anmeldesperre einer IP aufheben (Zähler zurücksetzen, auch eine daraus folgende Komplettsperre).
+	 */
+	public function handle_login_unlock() {
+		$this->require_cap();
+		check_admin_referer( 'fgs_login_unlock' );
+		$ip = isset( $_POST['ip'] ) ? sanitize_text_field( wp_unslash( $_POST['ip'] ) ) : '';
+		if ( false !== filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			Blocklist::reset( 'lock:' . $ip );
+			Blocklist::reset( 'lf:' . $ip );
+			Blocklist::reset( 'lockcount:' . $ip );
+			Blocklist::remove_ip( $ip );
+			Log::add( 'login_unlock', sprintf( 'Anmeldesperre für %s aufgehoben von %s', $ip, wp_get_current_user()->user_login ), array( 'severity' => Log::INFO ) );
+			$this->flash( 'Anmeldesperre aufgehoben.' );
+		}
+		$this->back( 'blocks' );
 	}
 
 	/**

@@ -2,6 +2,14 @@
 
 Alle relevanten Änderungen an WP Firewall & Anmeldeschutz (bis 1.0.2 „FG Shield“). Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [1.2.1] – 2026-12-10
+
+### Neu
+- Sperrliste: Panel „Gesperrte Anmeldungen“ mit Knopf „Aufheben“ (setzt Fehlversuchs-, Sperr- und Eskalationszähler der IP zurück und löscht eine daraus folgende Komplettsperre).
+
+### Behoben
+- Protokoll: Die Spalte „Art“ zeigte den Daten-Block statt der Benutzerart.
+
 ## [1.2.0] – 2026-12-10
 
 ### Neu
