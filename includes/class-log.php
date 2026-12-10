@@ -68,6 +68,29 @@ class Log {
 	}
 
 	/**
+	 * Benutzerart zur Auswertung: gast, kunde, admin. Vor dem Laden von WordPress (Firewall im Loader) ist nur
+	 * ein Anmelde-Cookie sichtbar, dann „angemeldet“ (Kunde oder Admin nicht unterscheidbar).
+	 *
+	 * @param int $user_id Benutzer-ID, 0 = nicht angemeldet.
+	 * @return string
+	 */
+	public static function klasse( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id > 0 ) {
+			if ( function_exists( 'user_can' ) ) {
+				return ( user_can( $user_id, 'manage_options' ) || ( function_exists( 'is_super_admin' ) && is_super_admin( $user_id ) ) ) ? 'admin' : 'kunde';
+			}
+			return 'angemeldet';
+		}
+		foreach ( array_keys( $_COOKIE ) as $name ) {
+			if ( 0 === strpos( (string) $name, 'wordpress_logged_in_' ) ) {
+				return 'angemeldet';
+			}
+		}
+		return 'gast';
+	}
+
+	/**
 	 * Eintrag schreiben.
 	 *
 	 * @param string $event    Event-Schlüssel.
@@ -100,6 +123,10 @@ class Log {
 			'uri'      => mb_substr( $uri, 0, 255 ),
 			'data'     => null === $args['data'] ? null : wp_json_encode( $args['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR ),
 		);
+		// Spalte erst schreiben, wenn das Schema-Upgrade gelaufen ist (sonst ginge der ganze Eintrag verloren).
+		if ( defined( 'FGS_DB_VERSION' ) && function_exists( 'get_option' ) && get_option( 'fgs_db_version' ) === FGS_DB_VERSION ) {
+			$row['klasse'] = self::klasse( (int) $args['user_id'] );
+		}
 
 		$suppress = $wpdb->suppress_errors( true );
 		$wpdb->insert( $wpdb->prefix . 'fgs_log', $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery

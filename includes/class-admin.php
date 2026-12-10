@@ -811,7 +811,7 @@ class Admin {
 		}
 		$labels = Log::labels();
 		$sev    = array( 1 => 'info', 2 => 'warn', 3 => 'bad' );
-		echo '<table class="widefat striped fgs-log"><thead><tr><th>Zeit</th><th>Ereignis</th><th>IP</th><th>Benutzer</th><th>Details</th></tr></thead><tbody>';
+		echo '<table class="widefat striped fgs-log"><thead><tr><th>Zeit</th><th>Ereignis</th><th>IP</th><th>Benutzer</th><th>Art</th><th>Details</th></tr></thead><tbody>';
 		foreach ( $rows as $r ) {
 			$user = '';
 			if ( $r['user_id'] ) {
@@ -826,7 +826,7 @@ class Admin {
 				$more = '<details><summary>Daten</summary><pre class="fgs-pre">' . esc_html( wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) . '</pre></details>';
 			}
 			printf(
-				'<tr class="fgs-sev-row-%1$s"><td class="fgs-nowrap">%2$s</td><td><span class="fgs-badge fgs-badge-%1$s">%3$s</span></td><td><a href="%4$s"><code>%5$s</code></a></td><td>%6$s</td><td>%7$s<br><small class="fgs-uri">%8$s</small>%9$s</td></tr>',
+				'<tr class="fgs-sev-row-%1$s"><td class="fgs-nowrap">%2$s</td><td><span class="fgs-badge fgs-badge-%1$s">%3$s</span></td><td><a href="%4$s"><code>%5$s</code></a></td><td>%6$s</td><td>%9$s</td><td>%7$s<br><small class="fgs-uri">%8$s</small>%9$s</td></tr>',
 				esc_attr( $sev[ (int) $r['severity'] ] ?? 'info' ),
 				esc_html( wp_date( 'd.m.Y H:i:s', (int) $r['created'] ) ),
 				esc_html( isset( $labels[ $r['event'] ] ) ? $labels[ $r['event'] ] : $r['event'] ),
@@ -835,7 +835,8 @@ class Admin {
 				esc_html( $user ),
 				esc_html( $r['message'] ),
 				esc_html( $r['uri'] ),
-				$more // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				$more, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				esc_html( array( 'gast' => 'Gast', 'kunde' => 'Kunde', 'admin' => 'Admin', 'angemeldet' => 'angemeldet' )[ $r['klasse'] ?? '' ] ?? '' )
 			);
 		}
 		echo '</tbody></table>';
