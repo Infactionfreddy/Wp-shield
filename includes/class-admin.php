@@ -706,7 +706,7 @@ class Admin {
 		echo '<div class="fgs-grid"><div class="fgs-panel"><h2>IP oder Bereich sperren</h2>';
 		echo '<form method="post" action="' . $post . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		wp_nonce_field( 'fgs_block_add' );
-		echo '<input type="hidden" name="action" value="fgs_block_add"><p><input type="text" name="ip" class="regular-text code" placeholder="203.0.113.10 oder 203.0.113.0/24" required></p>';
+		echo '<input type="hidden" name="action" value="fgs_block_add"><p><input type="text" name="ip" class="regular-text code" placeholder="203.0.113.10 oder 203.0.113.0/24" aria-label="IP-Adresse oder Netz" required></p>';
 		echo '<p><select name="duration"><option value="3600">1 Stunde</option><option value="86400">1 Tag</option><option value="604800">7 Tage</option><option value="2592000">30 Tage</option><option value="0">Dauerhaft</option></select> ';
 		echo '<input type="text" name="note" class="regular-text" placeholder="Notiz (optional)"></p>';
 		submit_button( 'Sperren', 'primary', 'submit', false );
@@ -764,16 +764,16 @@ class Admin {
 		$result = Log::query( $args );
 
 		echo '<form method="get" class="fgs-filter"><input type="hidden" name="page" value="' . esc_attr( self::SLUG ) . '"><input type="hidden" name="tab" value="log">';
-		echo '<select name="event"><option value="">Alle Ereignisse</option>';
+		echo '<select name="event" aria-label="Ereignis"><option value="">Alle Ereignisse</option>';
 		foreach ( Log::labels() as $k => $l ) {
 			printf( '<option value="%s" %s>%s</option>', esc_attr( $k ), selected( $args['event'], $k, false ), esc_html( $l ) );
 		}
-		echo '</select> <select name="severity">';
+		echo '</select> <select name="severity" aria-label="Stufe">';
 		foreach ( array( 0 => 'Alle Stufen', 2 => 'Ab Warnung', 3 => 'Nur kritisch' ) as $level => $level_label ) {
 			printf( '<option value="%d"%s>%s</option>', (int) $level, $level === (int) $args['severity'] ? ' selected' : '', esc_html( $level_label ) );
 		}
 		echo '</select> ';
-		printf( '<input type="text" name="ip" value="%s" placeholder="IP" class="fgs-ip-input"> <input type="search" name="s" value="%s" placeholder="Suche (Benutzer, Text, URL)"> ', esc_attr( $args['ip'] ), esc_attr( $args['search'] ) );
+		printf( '<input type="text" name="ip" value="%s" placeholder="IP" aria-label="IP-Adresse" class="fgs-ip-input"> <input type="search" name="s" value="%s" placeholder="Suche (Benutzer, Text, URL)" aria-label="Suche im Protokoll"> ', esc_attr( $args['ip'] ), esc_attr( $args['search'] ) );
 		echo '<button class="button">Filtern</button> <a class="button" href="' . esc_url( $this->url( 'log' ) ) . '">Zurücksetzen</a></form>';
 
 		$this->log_table( $result['rows'] );
@@ -870,7 +870,7 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 
 		echo '<div class="fgs-grid"><div class="fgs-panel"><h2>Einstellungen exportieren / importieren</h2>';
 		printf( '<form method="post" action="%1$s" class="fgs-inline">%2$s<input type="hidden" name="action" value="fgs_export"><button class="button">Export (JSON)</button></form>', $post, wp_nonce_field( 'fgs_export', '_wpnonce', true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		printf( '<form method="post" action="%1$s" enctype="multipart/form-data">%2$s<input type="hidden" name="action" value="fgs_import"><p><input type="file" name="file" accept="application/json,.json" required> <button class="button">Importieren</button></p></form>', $post, wp_nonce_field( 'fgs_import', '_wpnonce', true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		printf( '<form method="post" action="%1$s" enctype="multipart/form-data">%2$s<input type="hidden" name="action" value="fgs_import"><p><input type="file" name="file" accept="application/json,.json" aria-label="Einstellungsdatei (JSON)" required> <button class="button">Importieren</button></p></form>', $post, wp_nonce_field( 'fgs_import', '_wpnonce', true, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo '<p class="description">Ideal, um dieselbe Konfiguration auf weitere WordPress-Instanzen zu übertragen. Benutzerdaten (2FA, Passkeys) werden nicht exportiert.</p></div>';
 
 		echo '<div class="fgs-panel"><h2>E-Mail-Versand testen</h2><p>E-Mail-Codes und Warnungen benötigen funktionierenden Mailversand (SMTP empfohlen).</p>';
