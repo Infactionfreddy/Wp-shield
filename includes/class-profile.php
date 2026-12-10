@@ -365,11 +365,16 @@ class Profile {
 			if ( Passkeys::count_for_user( $user->ID ) < Passkeys::only_min() ) {
 				wp_send_json_error( array( 'message' => sprintf( 'Bitte zuerst mindestens %d Passkeys einrichten.', Passkeys::only_min() ) ), 400 );
 			}
+			global $wpdb;
+			$probe = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}fgs_log WHERE event = 'passkey_login' AND user_id = %d AND created > %d", $user->ID, time() - 30 * DAY_IN_SECONDS ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			if ( ! $probe ) {
+				wp_send_json_error( array( 'message' => 'Bitte melden Sie sich zuerst einmal über „Mit Passkey anmelden“ auf der Anmeldeseite an (Test, dass Ihre Passkeys ohne Passwort funktionieren). Danach lässt sich das einschalten.' ), 400 );
+			}
 			update_user_meta( $user->ID, Passkeys::META_ONLY, 1 );
 			Log::add( 'tfa_enabled', 'Anmeldung nur mit Passkey eingeschaltet', array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login ) );
 		} else {
 			delete_user_meta( $user->ID, Passkeys::META_ONLY );
-			Log::add( 'tfa_disabled', 'Anmeldung nur mit Passkey ausgeschaltet', array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login ) );
+			Log::add( 'tfa_disabled', 'Anmeldung nur mit Passkey ausgeschaltet', array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login, 'data' => array( 'by' => get_current_user_id() ) ) );
 		}
 		wp_send_json_success( array( 'reload' => true ) );
 	}

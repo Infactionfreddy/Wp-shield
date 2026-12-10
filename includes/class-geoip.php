@@ -71,6 +71,23 @@ class Geoip {
 			return self::$cache[ $ip ];
 		}
 		$land = '';
+		try {
+			$land = self::land_suchen( $ip );
+		} catch ( \Throwable $e ) {
+			$land = '';
+		}
+		self::$cache[ $ip ] = $land;
+		return $land;
+	}
+
+	/**
+	 * Eigentliche Suche (Aufrufer fängt alle Fehler ab).
+	 *
+	 * @param string $ip IP.
+	 * @return string
+	 */
+	private static function land_suchen( $ip ) {
+		$land = '';
 		if ( self::active() && filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
 			if ( null === self::$reader ) {
 				try {
@@ -87,7 +104,6 @@ class Geoip {
 				}
 			}
 		}
-		self::$cache[ $ip ] = $land;
 		return $land;
 	}
 
@@ -113,9 +129,28 @@ class Geoip {
 			return array( false, 'Ordner in den Uploads nicht beschreibbar.' );
 		}
 		if ( ! file_exists( $dir . '/.htaccess' ) ) {
-			file_put_contents( $dir . '/.htaccess', "Require all denied\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			file_put_contents( $dir . '/.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			file_put_contents( $dir . '/index.php', "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		}
+		if ( ! function_exists( 'gzopen' ) ) {
+			return array( false, 'PHP-Erweiterung zlib fehlt (gzopen).' );
+		}
+		if ( get_transient( 'fgs_geoip_lock' ) ) {
+			return array( false, 'Ein Download läuft bereits. Bitte in einigen Minuten erneut versuchen.' );
+		}
+		set_transient( 'fgs_geoip_lock', 1, 5 * MINUTE_IN_SECONDS );
+		$res = self::laden( $dir );
+		delete_transient( 'fgs_geoip_lock' );
+		return $res;
+	}
+
+	/**
+	 * Eigentlicher Download (Aufrufer hält die Sperre).
+	 *
+	 * @param string $dir Zielordner.
+	 * @return array
+	 */
+	private static function laden( $dir ) {
 		$fehler = 'Download nicht möglich.';
 		foreach ( array( 0, 1 ) as $zurueck ) {
 			$monat = wp_date( 'Y-m', strtotime( '-' . $zurueck . ' month' ) );
@@ -126,7 +161,7 @@ class Geoip {
 				@unlink( $gz ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
 				continue;
 			}
-			$tmp = $dir . '/neu.tmp';
+			$tmp = $dir . '/neu-' . wp_generate_password( 8, false ) . '.tmp';
 			$ok  = self::entpacken( $gz, $tmp );
 			@unlink( $gz ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
 			if ( ! $ok ) {
@@ -147,7 +182,11 @@ class Geoip {
 				$fehler = 'Datei ungültig: ' . $e->getMessage();
 				continue;
 			}
-			rename( $tmp, self::file() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			if ( ! rename( $tmp, self::file() ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+				@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+				$fehler = 'Datei konnte nicht ersetzt werden.';
+				continue;
+			}
 			update_option( 'fgs_geoip_meta', array( 'build' => $build, 'geladen' => time(), 'monat' => $monat ), false );
 			self::$reader = null;
 			self::$cache  = array();
@@ -167,6 +206,12 @@ class Geoip {
 		$in = gzopen( $gz, 'rb' );
 		$o  = fopen( $out, 'wb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		if ( ! $in || ! $o ) {
+			if ( $in ) {
+				gzclose( $in );
+			}
+			if ( $o ) {
+				fclose( $o ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			}
 			return false;
 		}
 		$n = 0;
@@ -193,8 +238,18 @@ class Geoip {
 			return;
 		}
 		$m = get_option( 'fgs_geoip_meta' );
-		if ( ! self::file_exists() || ! is_array( $m ) || time() - (int) ( $m['geladen'] ?? 0 ) > 30 * DAY_IN_SECONDS ) {
+		$m = is_array( $m ) ? $m : array();
+		if ( time() - (int) ( $m['versuch'] ?? 0 ) < DAY_IN_SECONDS ) {
+			return; // Höchstens ein Versuch pro Tag, auch nach Fehlern.
+		}
+		if ( self::file_exists() && time() - (int) ( $m['geladen'] ?? 0 ) <= 30 * DAY_IN_SECONDS ) {
+			return;
+		}
+		update_option( 'fgs_geoip_meta', array_merge( $m, array( 'versuch' => time() ) ), false );
+		try {
 			self::update();
+		} catch ( \Throwable $e ) {
+			Log::add( 'settings_changed', 'Länder-Datenbank: Aktualisierung fehlgeschlagen', array( 'severity' => Log::INFO ) );
 		}
 	}
 

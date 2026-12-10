@@ -43,7 +43,8 @@ class Installer {
 	 * Prüft bei jedem Laden, ob ein Schema-Upgrade nötig ist.
 	 */
 	public static function maybe_upgrade() {
-		if ( get_option( 'fgs_db_version' ) !== FGS_DB_VERSION ) {
+		if ( get_option( 'fgs_db_version' ) !== FGS_DB_VERSION && ! get_transient( 'fgs_install_versuch' ) ) {
+			set_transient( 'fgs_install_versuch', 1, 10 * MINUTE_IN_SECONDS ); // Bei Fehlschlag höchstens alle 10 Minuten neu versuchen.
 			self::install();
 		}
 	}
@@ -123,7 +124,17 @@ CREATE TABLE {$p}fgs_passkeys (
 			add_option( Settings::OPTION, Settings::defaults(), '', true );
 		}
 
-		update_option( 'fgs_db_version', FGS_DB_VERSION, true );
+		// Version nur setzen, wenn die neuen Spalten wirklich da sind (sonst würde jedes Protokollschreiben still scheitern).
+		$spalten_da = true;
+		foreach ( array( 'klasse', 'land' ) as $spalte ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			if ( ! $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$p}fgs_log LIKE %s", $spalte ) ) ) {
+				$spalten_da = false;
+			}
+		}
+		if ( $spalten_da ) {
+			update_option( 'fgs_db_version', FGS_DB_VERSION, true );
+		}
 
 		if ( ! wp_next_scheduled( 'fgs_daily_maintenance' ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'fgs_daily_maintenance' );

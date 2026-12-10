@@ -225,7 +225,8 @@ class Stats {
 	public static function mask_ip( $ip ) {
 		$ip = (string) $ip;
 		if ( false !== strpos( $ip, ':' ) ) {
-			return implode( ':', array_slice( explode( ':', $ip ), 0, 3 ) ) . ':x';
+			$bin = @inet_pton( $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			return false === $bin || 16 !== strlen( $bin ) ? '' : inet_ntop( substr( $bin, 0, 6 ) . str_repeat( "\0", 10 ) ) . 'x';
 		}
 		$p = explode( '.', $ip );
 		return 4 === count( $p ) ? $p[0] . '.' . $p[1] . '.' . $p[2] . '.x' : '';

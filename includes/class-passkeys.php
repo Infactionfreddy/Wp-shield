@@ -519,6 +519,9 @@ class Passkeys {
 	public function ajax_delete() {
 		$user = Profile::guard( false, true );
 		$id   = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( self::only_active( $user->ID ) && self::count_for_user( $user->ID ) - 1 < self::only_min() ) {
+			wp_send_json_error( array( 'message' => sprintf( 'Bei aktivem „Nur mit Passkey“ müssen mindestens %d Passkeys bleiben. Bitte zuerst „Passwort-Anmeldung wieder erlauben“ wählen.', self::only_min() ) ), 400 );
+		}
 		global $wpdb;
 		$deleted = $wpdb->delete( self::table(), array( 'id' => $id, 'user_id' => $user->ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		if ( $deleted ) {

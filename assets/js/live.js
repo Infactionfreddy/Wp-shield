@@ -24,7 +24,8 @@
 			return r.json();
 		} ).then( function ( d ) {
 			fehler.hidden = true;
-			if ( d.zeilen.length ) { zeilen = d.zeilen.concat( zeilen ).slice( 0, 100 ); nach = d.max_id; }
+			if ( d.reset ) { zeilen = []; }
+			if ( d.zeilen.length || d.reset ) { zeilen = d.zeilen.concat( zeilen ).slice( 0, 100 ); nach = d.max_id; }
 			zeichne();
 		} ).catch( function ( e ) { fehler.hidden = false; fehler.textContent = 'Live-Daten nicht erreichbar (' + e.message + '). Neuer Versuch folgt.'; } );
 	}

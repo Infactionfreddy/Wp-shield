@@ -210,7 +210,12 @@ class Login_Guard {
 		if ( $error instanceof \WP_Error && in_array( $error->get_error_code(), array( 'fgs_locked', 'fgs_fremd' ), true ) ) {
 			return;
 		}
-		Log::add( 'login_failed', 'Fehlgeschlagene Anmeldung', array( 'severity' => Log::INFO, 'user_id' => 0, 'username' => $username ) );
+		// Passkey-Konto mit richtigem Passwort: eigenes Ereignis (steht schon im Protokoll), zählt aber weiter für die IP-Sperre.
+		if ( $error instanceof \WP_Error && 'fgs_passkey_only' === $error->get_error_code() ) {
+			Log::add( 'login_passkey_only', 'Passwort-Anmeldung bei Passkey-Konto abgewiesen', array( 'severity' => Log::INFO, 'user_id' => 0, 'username' => $username ) );
+		} else {
+			Log::add( 'login_failed', 'Fehlgeschlagene Anmeldung', array( 'severity' => Log::INFO, 'user_id' => 0, 'username' => $username ) );
+		}
 		$this->register_failure( $username );
 	}
 

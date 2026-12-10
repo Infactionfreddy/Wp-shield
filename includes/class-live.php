@@ -113,6 +113,12 @@ class Live {
 		global $wpdb;
 		$table = $wpdb->prefix . 'fgs_log';
 		$nach  = (int) $req->get_param( 'nach' );
+		$reset = false;
+		// Protokoll wurde geleert (IDs beginnen neu): Anzeige zurücksetzen.
+		if ( $nach > 0 && $nach > (int) $wpdb->get_var( 'SELECT COALESCE(MAX(id),0) FROM ' . $table ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+			$nach  = 0;
+			$reset = true;
+		}
 		$ev    = self::events( (string) $req->get_param( 'filter' ) );
 		$where = $wpdb->prepare( 'WHERE id > %d', $nach );
 		if ( $ev ) {
@@ -128,6 +134,7 @@ class Live {
 			array(
 				'zeilen' => $out,
 				'max_id' => $out ? $out[0]['id'] : $nach,
+				'reset'  => $reset,
 			)
 		);
 		$res->header( 'Cache-Control', 'no-store' );

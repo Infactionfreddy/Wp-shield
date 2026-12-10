@@ -104,8 +104,8 @@ final class Plugin {
 	 */
 	public function daily() {
 		Log::prune();
-		Geoip::maintain();
 		Blocklist::cleanup();
 		Two_Factor::cleanup_expired_meta();
+		Geoip::maintain(); // zuletzt: ein Fehler hier darf die übrige Wartung nicht verhindern.
 	}
 }

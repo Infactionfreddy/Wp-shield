@@ -28,6 +28,7 @@ class Log {
 			'login_success'      => 'Anmeldung erfolgreich',
 			'login_failed'       => 'Anmeldung fehlgeschlagen',
 			'login_lockout'      => 'IP nach Fehlversuchen gesperrt',
+			'login_passkey_only' => 'Passwort bei Passkey-Konto abgewiesen',
 			'login_blocked_user' => 'Gesperrter Benutzername versucht',
 			'tfa_challenge'      => '2FA angefordert',
 			'tfa_success'        => '2FA bestanden',
@@ -262,7 +263,11 @@ class Log {
 		$cut   = time() - $days * DAY_IN_SECONDS;
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$ips = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT ip FROM {$table} WHERE created < %d AND ip <> '' AND ip NOT LIKE %s AND ip NOT LIKE %s LIMIT %d", $cut, '%.x', '%:x', $max ) );
+		$ende = microtime( true ) + 8; // höchstens 8 Sekunden je Lauf; Rest folgt am nächsten Tag.
 		foreach ( (array) $ips as $ip ) {
+			if ( microtime( true ) > $ende ) {
+				break;
+			}
 			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET ip = %s WHERE ip = %s AND created < %d", Stats::mask_ip( $ip ), $ip, $cut ) );
 		}
 		// phpcs:enable

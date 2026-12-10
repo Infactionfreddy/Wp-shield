@@ -26,6 +26,8 @@ class Mmdb {
 	private $data_start;
 	/** @var int|null */
 	private $v4_start;
+	/** @var int Restliche erlaubte Werte je Lesevorgang (Schutz vor manipulierten Dateien). */
+	private $budget = 0;
 
 	/**
 	 * Datei öffnen und Kopfdaten lesen.
@@ -48,7 +50,8 @@ class Mmdb {
 			throw new \RuntimeException( 'Kein MMDB-Kopf' );
 		}
 		$meta_start = $tail + $pos + strlen( self::MARKER );
-		$m          = $this->decode( $meta_start );
+		$this->budget = 5000;
+		$m            = $this->decode( $meta_start );
 		$this->meta = is_array( $m[0] ) ? $m[0] : array();
 		foreach ( array( 'node_count', 'record_size', 'ip_version' ) as $k ) {
 			if ( empty( $this->meta[ $k ] ) ) {
@@ -110,8 +113,9 @@ class Mmdb {
 		if ( $node < $count ) {
 			return null;
 		}
-		$offset = $node - $count - 16 + $this->data_start;
-		$d      = $this->decode( $offset );
+		$offset       = $node - $count - 16 + $this->data_start;
+		$this->budget = 400;
+		$d            = $this->decode( $offset );
 		return is_array( $d[0] ) ? $d[0] : null;
 	}
 
@@ -201,8 +205,8 @@ class Mmdb {
 	 * @throws \RuntimeException Bei Fehlern.
 	 */
 	private function decode( $pos, $depth = 0 ) {
-		if ( $depth > 16 ) {
-			throw new \RuntimeException( 'MMDB zu tief' );
+		if ( $depth > 16 || --$this->budget < 0 ) {
+			throw new \RuntimeException( 'MMDB zu tief oder zu groß' );
 		}
 		$ctrl = ord( $this->read( $pos, 1 ) );
 		++$pos;
@@ -243,6 +247,9 @@ class Mmdb {
 				$v = ( $v << 8 ) | ord( $b[ $i ] );
 			}
 			$size = 29 === $size ? 29 + $v : ( 30 === $size ? 285 + $v : 65821 + $v );
+		}
+		if ( $size > 8192 ) {
+			throw new \RuntimeException( 'MMDB-Wert zu groß' );
 		}
 		switch ( $type ) {
 			case 2: // UTF-8.

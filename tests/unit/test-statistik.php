@@ -47,7 +47,7 @@ pruefe( 'Heatmap Donnerstag 11 Uhr (Login 4)', $m['heatmap'][3][11], 4 );
 pruefe( 'Heatmap hat 7 mal 24 Felder', array( count( $m['heatmap'] ), count( $m['heatmap'][0] ) ), array( 7, 24 ) );
 pruefe( 'leere Daten: alles null', Stats::aggregate( array(), $now, 24, $date )['kacheln'], array( 'angriffe' => 0, 'wuerde_blocken' => 0, 'login_ok' => 0, 'login_falsch' => 0 ) );
 pruefe( 'IPv4 gekürzt', Stats::mask_ip( '203.0.113.77' ), '203.0.113.x' );
-pruefe( 'IPv6 gekürzt', Stats::mask_ip( '2001:db8:abcd:1::5' ), '2001:db8:abcd:x' );
+pruefe( 'IPv6 gekürzt', Stats::mask_ip( '2001:db8:abcd:1::5' ), '2001:db8:abcd::x' );
 pruefe( 'ungültige IP leer', Stats::mask_ip( 'abc' ), '' );
 $p = Stats::merge_pfade( array( array( 'uri' => '/?s=union+select+a', 'c' => 2 ), array( 'uri' => '/?s=union+select+b', 'c' => 3 ), array( 'uri' => '/wp-login.php', 'c' => 4 ) ) );
 pruefe( 'Pfade ohne Suchanteil zusammengefasst', $p, array( array( 'pfad' => '/', 'treffer' => 5 ), array( 'pfad' => '/wp-login.php', 'treffer' => 4 ) ) );
