@@ -16,7 +16,7 @@ class Stats {
 	const ROUTE_NS = 'fgs/v1';
 	/** Ereignisse je Angriffsart (Reihenfolge = Reihenfolge in der Grafik). */
 	const ARTEN = array(
-		'waf'      => array( 'waf_block', 'waf_learn', 'klasse_learn' ),
+		'waf'      => array( 'waf_block', 'waf_learn', 'klasse_learn', 'klasse_block' ),
 		'login'    => array( 'login_failed', 'login_lockout', 'login_blocked_user' ),
 		'rate'     => array( 'rate_limit' ),
 		'notfound' => array( 'notfound_flood' ),

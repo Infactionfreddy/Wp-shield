@@ -69,6 +69,25 @@ class Klassenregeln {
 	}
 
 	/**
+	 * Hat der Benutzer Rechte, die ihn von den Kunden-Regeln ausnehmen? Eigene Rollen (Lager, Lieferant): Filter fgs_klassen_frei_caps.
+	 *
+	 * @param array $user_caps Fähigkeiten (Schlüssel => bool).
+	 * @return bool
+	 */
+	private static function ist_privilegiert( $user_caps ) {
+		$caps = array( 'manage_options', 'edit_posts', 'manage_woocommerce' );
+		if ( function_exists( 'apply_filters' ) ) {
+			$caps = (array) apply_filters( 'fgs_klassen_frei_caps', $caps );
+		}
+		foreach ( $caps as $cap ) {
+			if ( ! empty( $user_caps[ $cap ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Reine Backend-Prüfung.
 	 *
 	 * @param array  $user_caps Fähigkeiten; logged_in=false markiert einen Gast.
@@ -80,7 +99,7 @@ class Klassenregeln {
 		if ( empty( $user_caps ) || ( array_key_exists( 'logged_in', $user_caps ) && ! $user_caps['logged_in'] ) ) {
 			return null;
 		}
-		if ( ! empty( $user_caps['manage_options'] ) || ! empty( $user_caps['edit_posts'] ) || ! empty( $user_caps['manage_woocommerce'] ) ) {
+		if ( self::ist_privilegiert( $user_caps ) ) {
 			return null;
 		}
 
@@ -105,14 +124,15 @@ class Klassenregeln {
 		if ( empty( $user_caps ) || ( array_key_exists( 'logged_in', $user_caps ) && ! $user_caps['logged_in'] ) ) {
 			return null;
 		}
-		if ( ! empty( $user_caps['manage_options'] ) || ! empty( $user_caps['edit_posts'] ) || ! empty( $user_caps['manage_woocommerce'] ) ) {
+		if ( self::ist_privilegiert( $user_caps ) ) {
 			return null;
 		}
 		if ( ! in_array( strtoupper( (string) $method ), array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) ) {
 			return null;
 		}
 		$route = '/' . ltrim( (string) $route, '/' );
-		foreach ( array( '/wc/store/', '/royals/v1/' ) as $frei ) { // Öffentliche Shop-Routen, die auch Kunden nutzen (Warenkorb, Widerruf, Zähler).
+		$frei_liste = function_exists( 'apply_filters' ) ? apply_filters( 'fgs_klassen_rest_frei', array( '/wc/store/', '/royals/v1/' ) ) : array( '/wc/store/', '/royals/v1/' );
+		foreach ( (array) $frei_liste as $frei ) { // Öffentliche Shop-Routen, die auch Kunden nutzen (Warenkorb, Widerruf, Zähler).
 			if ( 0 === strpos( $route, $frei ) ) {
 				return null;
 			}
@@ -126,12 +146,11 @@ class Klassenregeln {
 	 * @return array
 	 */
 	private function aktuelle_caps() {
-		return array(
-			'logged_in'         => function_exists( 'is_user_logged_in' ) && is_user_logged_in(),
-			'manage_options'    => current_user_can( 'manage_options' ),
-			'edit_posts'        => current_user_can( 'edit_posts' ),
-			'manage_woocommerce' => current_user_can( 'manage_woocommerce' ),
-		);
+		$out = array( 'logged_in' => function_exists( 'is_user_logged_in' ) && is_user_logged_in() );
+		foreach ( (array) apply_filters( 'fgs_klassen_frei_caps', array( 'manage_options', 'edit_posts', 'manage_woocommerce' ) ) as $cap ) {
+			$out[ $cap ] = current_user_can( $cap );
+		}
+		return $out;
 	}
 
 	/**
@@ -181,7 +200,13 @@ class Klassenregeln {
 			return;
 		}
 		$desc = 'K1' === $rule ? 'Kunde ruft Backend auf' : 'Kunde sendet REST-Schreibanfrage';
-		Log::add( 'klasse_learn', sprintf( 'Regel %s (%s) würde blockieren', $rule, $desc ), array( 'severity' => Log::INFO, 'user_id' => get_current_user_id(), 'data' => array( 'regel' => $rule ) ) );
+		$uid = (int) get_current_user_id();
+		$tkey = 'fgs_kl_' . $rule . '_' . $uid;
+		if ( false === get_transient( $tkey ) ) { // Höchstens ein Eintrag je Benutzer und Regel pro Minute.
+			set_transient( $tkey, 1, MINUTE_IN_SECONDS );
+			$block = 'protect' === $mode;
+			Log::add( $block ? 'klasse_block' : 'klasse_learn', sprintf( 'Regel %s (%s) %s', $rule, $desc, $block ? 'blockiert' : 'würde blockieren' ), array( 'severity' => $block ? Log::WARNING : Log::INFO, 'user_id' => $uid, 'data' => array( 'regel' => $rule ) ) );
+		}
 
 		if ( 'protect' !== $mode ) {
 			return;

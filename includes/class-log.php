@@ -46,6 +46,7 @@ class Log {
 			'waf_block'          => 'Firewall: Anfrage blockiert',
 			'waf_learn'          => 'Firewall (Lernmodus): Treffer',
 			'klasse_learn'       => 'Benutzerart-Regel würde blockieren',
+			'klasse_block'       => 'Benutzerart-Regel blockiert',
 			'admin_aktion'       => 'Admin-Aktion',
 			'ip_blocked'         => 'IP gesperrt',
 			'ip_unblocked'       => 'IP entsperrt',

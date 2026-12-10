@@ -7,6 +7,7 @@ Alle relevanten Änderungen an WP Firewall & Anmeldeschutz (bis 1.0.2 „FG Shie
 ### Neu
 - Regeln je Benutzerart für Kunden: Backend-Aufrufe und REST-Schreibanfragen zunächst im Lernmodus protokollieren, optional blockieren; WooCommerce Store API bleibt erreichbar.
 - Ausgewählte Admin-Aktionen werden ohne sensible Daten im Protokoll erfasst.
+- Filter `fgs_klassen_rest_frei` (zusätzliche REST-Pfade ausnehmen) und `fgs_klassen_frei_caps` (eigene Rollen ausnehmen). Protokolleinträge je Benutzer und Regel höchstens einmal pro Minute; im Schutzmodus eigenes Ereignis „Benutzerart-Regel blockiert“.
 
 ## [1.2.1] – 2026-12-10
 
