@@ -152,6 +152,12 @@ class Admin {
 		if ( ! current_user_can( self::CAP ) ) {
 			return;
 		}
+		// Nur auf Dashboard, Plugin-Seiten und den Sicherheitsseiten – nicht auf jeder Admin-Seite.
+		$schirm = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$sid    = $schirm ? $schirm->id : '';
+		if ( 'dashboard' !== $sid && 'plugins' !== $sid && false === strpos( $sid, 'fg-shield' ) && false === strpos( $sid, 'wp-sicherheit' ) ) {
+			return;
+		}
 		$proxy = IP::unconfigured_proxy_header();
 		if ( $proxy && ! get_user_meta( get_current_user_id(), 'fgs_dismiss_proxy', true ) ) {
 			printf(
