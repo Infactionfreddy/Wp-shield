@@ -47,7 +47,7 @@ if ( defined( 'FGS_VERSION' ) ) {
 
 define( 'FGS_VERSION', '1.1.0' );
 add_action( 'admin_init', 'wp_firewall_aufraeumen' );
-define( 'FGS_DB_VERSION', '2' );
+define( 'FGS_DB_VERSION', '3' );
 // Beim Laden über den MU-Loader den nicht aufgelösten Pfad nutzen (korrekte Hooks/URLs auch bei Symlinks).
 define( 'FGS_FILE', defined( 'FGS_LOADER_FILE' ) ? FGS_LOADER_FILE : __FILE__ );
 define( 'FGS_DIR', __DIR__ . '/' );

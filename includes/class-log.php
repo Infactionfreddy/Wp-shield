@@ -126,6 +126,7 @@ class Log {
 		// Spalte erst schreiben, wenn das Schema-Upgrade gelaufen ist (sonst ginge der ganze Eintrag verloren).
 		if ( defined( 'FGS_DB_VERSION' ) && function_exists( 'get_option' ) && get_option( 'fgs_db_version' ) === FGS_DB_VERSION ) {
 			$row['klasse'] = self::klasse( (int) $args['user_id'] );
+			$row['land']   = Geoip::land( $row['ip'] );
 		}
 
 		$suppress = $wpdb->suppress_errors( true );

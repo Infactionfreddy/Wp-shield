@@ -67,6 +67,7 @@ class Installer {
   user_id bigint(20) unsigned NOT NULL DEFAULT 0,
   username varchar(60) NOT NULL DEFAULT '',
   klasse varchar(12) NOT NULL DEFAULT '',
+  land char(2) NOT NULL DEFAULT '',
   message varchar(255) NOT NULL DEFAULT '',
   uri varchar(255) NOT NULL DEFAULT '',
   data text NULL,
@@ -74,7 +75,8 @@ class Installer {
   KEY created (created),
   KEY event (event),
   KEY ip (ip),
-  KEY klasse (klasse)
+  KEY klasse (klasse),
+  KEY land (land)
 ) $charset;
 CREATE TABLE {$p}fgs_blocks (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

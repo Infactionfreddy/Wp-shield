@@ -55,7 +55,7 @@ class Live {
 					'filter' => array(
 						'default'           => 'alle',
 						'validate_callback' => function ( $v ) {
-							return in_array( $v, array( 'alle', 'angriffe', 'anmeldungen' ), true );
+							return in_array( $v, array( 'alle', 'angriffe', 'anmeldungen', 'ausland' ), true );
 						},
 					),
 				),
@@ -95,6 +95,7 @@ class Live {
 			'text'   => $labels[ $r->event ] ?? (string) $r->event,
 			'stufe'  => (int) $r->severity,
 			'klasse' => (string) $r->klasse,
+			'land'   => (string) ( $r->land ?? '' ),
 			'ip'     => (string) $r->ip,
 			'konto'  => (string) $r->username,
 			'pfad'   => mb_substr( $path, 0, 120 ),
@@ -118,7 +119,10 @@ class Live {
 			$where .= ' AND event IN (' . implode( ',', array_fill( 0, count( $ev ), '%s' ) ) . ')';
 			$where  = $wpdb->prepare( $where, $ev ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		}
-		$rows = $wpdb->get_results( 'SELECT id, created, event, severity, klasse, ip, username, uri, message FROM ' . $table . ' ' . $where . ' ORDER BY id DESC LIMIT ' . self::MAX ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		if ( 'ausland' === (string) $req->get_param( 'filter' ) ) {
+			$where .= " AND land <> '' AND land <> 'DE'";
+		}
+		$rows = $wpdb->get_results( 'SELECT id, created, event, severity, klasse, land, ip, username, uri, message FROM ' . $table . ' ' . $where . ' ORDER BY id DESC LIMIT ' . self::MAX ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
 		$out  = array_map( array( __CLASS__, 'zeile' ), (array) $rows );
 		$res  = new \WP_REST_Response(
 			array(

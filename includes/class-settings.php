@@ -83,6 +83,7 @@ class Settings {
 			'htaccess_hardening'       => 0,
 			// Protokoll.
 			'log_retention_days'       => 30,
+			'geoip_enabled'            => 0, // Länder-Erkennung (lokale Datenbank, monatlich geladen).
 			'log_ip_shorten_days'      => 7, // 0 = IPs im Protokoll nie kürzen.
 			'delete_data_on_uninstall' => 0,
 		);

@@ -39,3 +39,4 @@
 /* Anmeldeschutz */
 a.fgso-zl{padding:6px 14px;color:#50575e;text-decoration:none}a.fgso-zl[aria-pressed=true]{background:var(--acc,#2271b1);color:#fff}
 .fgso-rk small{color:var(--ink2)}.fgsa-ok{color:#007017}.fgsa-warn{color:#8a5a00}
+.fgso form{margin:8px 0 0}

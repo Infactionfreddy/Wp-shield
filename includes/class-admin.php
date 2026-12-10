@@ -48,7 +48,7 @@ class Admin {
 		add_action( 'admin_notices', array( $this, 'global_notices' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( FGS_FILE ), array( $this, 'action_links' ) );
 
-		foreach ( array( 'save', 'block_add', 'block_remove', 'allow_self', 'htaccess', 'mu', 'export', 'import', 'log_export', 'log_clear', 'test_mail', 'update_check' ) as $a ) {
+		foreach ( array( 'save', 'block_add', 'block_remove', 'allow_self', 'htaccess', 'mu', 'export', 'import', 'log_export', 'log_clear', 'test_mail', 'update_check', 'geoip' ) as $a ) {
 			add_action( 'admin_post_fgs_' . $a, array( $this, 'handle_' . $a ) );
 		}
 	}
@@ -155,6 +155,7 @@ class Admin {
 			'statistik' => 'Statistik',
 			'live'      => 'Live',
 			'schutz'    => 'Anmeldeschutz',
+			'herkunft'  => 'Herkunft',
 			'firewall'  => 'Firewall',
 			'login'     => 'Anmeldung & 2FA',
 			'htaccess'  => '.htaccess',
@@ -275,6 +276,11 @@ class Admin {
 			case 'live':
 				$this->tab_live();
 				break;
+			case 'herkunft':
+				wp_enqueue_style( 'fgs-optik', FGS_URL . 'assets/css/optik.css', array(), FGS_VERSION );
+				$z = isset( $_GET['z'] ) ? absint( $_GET['z'] ) : 168; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				Herkunft::render( in_array( $z, Anmeldeschutz::ZEITRAEUME, true ) ? $z : 168, $this->url( 'herkunft' ) );
+				break;
 			case 'schutz':
 				wp_enqueue_style( 'fgs-optik', FGS_URL . 'assets/css/optik.css', array(), FGS_VERSION );
 				$z = isset( $_GET['z'] ) ? absint( $_GET['z'] ) : 168; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -356,8 +362,8 @@ class Admin {
 	 * Live-Verkehr: Gerüst, die Zeilen holt live.js aus der REST-Route.
 	 */
 	private function tab_live() {
-		echo '<div class="fgso" id="fgso-live"><div class="fgso-kopf"><span class="fgso-live" id="fgsl-status">live, aktualisiert alle 5 Sekunden (nur bei sichtbarem Reiter)</span><span class="fgso-zeitraum" role="group" aria-label="Filter"><button type="button" aria-pressed="true" data-f="alle">Alle</button><button type="button" aria-pressed="false" data-f="angriffe">Angriffe</button><button type="button" aria-pressed="false" data-f="anmeldungen">Anmeldungen</button></span></div>';
-		echo '<div class="fgso-fehler" id="fgsl-fehler" hidden></div><div class="fgso-karte"><div class="fgso-tw"><table class="fgso-t fgsl-t"><thead><tr><th>Zeit</th><th>Ereignis</th><th>Benutzerart</th><th>IP</th><th>Konto</th><th>Ziel</th></tr></thead><tbody id="fgsl-body"></tbody></table></div><p class="fgso-leer" id="fgsl-leer" hidden>Noch keine Ereignisse.</p><p class="fgso-sub"><button type="button" class="button" id="fgsl-pause">Pausieren</button> Die letzten 100 Ereignisse aus dem Protokoll. Normale Seitenaufrufe stehen nicht darin. „Whois“ öffnet eine externe Auskunftsseite.</p></div></div>';
+		echo '<div class="fgso" id="fgso-live"><div class="fgso-kopf"><span class="fgso-live" id="fgsl-status">live, aktualisiert alle 5 Sekunden (nur bei sichtbarem Reiter)</span><span class="fgso-zeitraum" role="group" aria-label="Filter"><button type="button" aria-pressed="true" data-f="alle">Alle</button><button type="button" aria-pressed="false" data-f="angriffe">Angriffe</button><button type="button" aria-pressed="false" data-f="anmeldungen">Anmeldungen</button><button type="button" aria-pressed="false" data-f="ausland">Ausland</button></span></div>';
+		echo '<div class="fgso-fehler" id="fgsl-fehler" hidden></div><div class="fgso-karte"><div class="fgso-tw"><table class="fgso-t fgsl-t"><thead><tr><th>Zeit</th><th>Ereignis</th><th>Benutzerart</th><th>Land</th><th>IP</th><th>Konto</th><th>Ziel</th></tr></thead><tbody id="fgsl-body"></tbody></table></div><p class="fgso-leer" id="fgsl-leer" hidden>Noch keine Ereignisse.</p><p class="fgso-sub"><button type="button" class="button" id="fgsl-pause">Pausieren</button> Die letzten 100 Ereignisse aus dem Protokoll. Normale Seitenaufrufe stehen nicht darin. „Whois“ öffnet eine externe Auskunftsseite.</p></div></div>';
 	}
 	/**
 	 * Statistik: Gerüst, die Zahlen und Grafiken holt statistik.js aus der REST-Route.
@@ -1101,6 +1107,26 @@ define( \'FGS_DISABLE\', true );           // Plugin komplett aussetzen</pre><p 
 			$this->flash( 'Ungültige IP/CIDR oder IP steht auf der Allowlist.', 'error' );
 		}
 		$this->back( 'blocks' );
+	}
+
+	/**
+	 * Länder-Erkennung ein-/ausschalten oder Datenbank laden.
+	 */
+	public function handle_geoip() {
+		$this->require_cap();
+		check_admin_referer( 'fgs_geoip' );
+		$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
+		if ( 'off' === $do ) {
+			Settings::update( array( 'geoip_enabled' => 0 ) );
+			$this->flash( 'Länder-Erkennung ausgeschaltet.' );
+		} elseif ( in_array( $do, array( 'on', 'update' ), true ) ) {
+			$r = Geoip::update();
+			if ( $r[0] && 'on' === $do ) {
+				Settings::update( array( 'geoip_enabled' => 1 ) );
+			}
+			$this->flash( $r[1], $r[0] ? 'success' : 'error' );
+		}
+		$this->back( 'herkunft' );
 	}
 
 	/**

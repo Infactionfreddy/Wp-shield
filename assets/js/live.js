@@ -11,7 +11,7 @@
 	function zeile( z ) {
 		var k = KL[ z.klasse ] || KL.unbekannt, s = stufe( z.stufe );
 		var ip = z.ip ? esc( z.ip ) + ' <a href="https://who.is/whois-ip/ip-address/' + encodeURIComponent( z.ip ) + '" target="_blank" rel="noopener noreferrer">Whois</a>' : '–';
-		return '<tr class="s' + ( z.stufe | 0 ) + '"><td>' + esc( zeit( z.zeit ) ) + '</td><td><span title="' + s[ 1 ] + '">' + s[ 0 ] + '</span> ' + esc( z.text ) + ( z.info ? '<br><small>' + esc( z.info ) + '</small>' : '' ) + '</td><td><i class="fgsl-p" style="background:' + k[ 1 ] + '"></i>' + esc( k[ 0 ] ) + '</td><td>' + ip + '</td><td>' + ( z.konto ? esc( z.konto ) : '–' ) + '</td><td>' + ( z.pfad ? esc( z.pfad ) : '–' ) + '</td></tr>';
+		return '<tr class="s' + ( z.stufe | 0 ) + '"><td>' + esc( zeit( z.zeit ) ) + '</td><td><span title="' + s[ 1 ] + '">' + s[ 0 ] + '</span> ' + esc( z.text ) + ( z.info ? '<br><small>' + esc( z.info ) + '</small>' : '' ) + '</td><td><i class="fgsl-p" style="background:' + k[ 1 ] + '"></i>' + esc( k[ 0 ] ) + '</td><td>' + ( z.land ? esc( z.land ) : '–' ) + '</td><td>' + ip + '</td><td>' + ( z.konto ? esc( z.konto ) : '–' ) + '</td><td>' + ( z.pfad ? esc( z.pfad ) : '–' ) + '</td></tr>';
 	}
 	function zeichne() {
 		body.innerHTML = zeilen.map( zeile ).join( '' );

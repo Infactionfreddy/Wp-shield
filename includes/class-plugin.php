@@ -103,6 +103,7 @@ final class Plugin {
 	 */
 	public function daily() {
 		Log::prune();
+		Geoip::maintain();
 		Blocklist::cleanup();
 		Two_Factor::cleanup_expired_meta();
 	}
