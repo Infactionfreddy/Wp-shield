@@ -82,6 +82,7 @@ final class Plugin {
 		Profile::instance()->register();
 		Updater::instance()->register();
 		Stats::instance()->register();
+		Live::instance()->register();
 
 		if ( is_admin() ) {
 			Admin::instance()->register();

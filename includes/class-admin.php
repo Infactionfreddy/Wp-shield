@@ -98,6 +98,19 @@ class Admin {
 				)
 			);
 		}
+		if ( isset( $_GET['tab'] ) && 'live' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			wp_enqueue_style( 'fgs-optik', FGS_URL . 'assets/css/optik.css', array(), FGS_VERSION );
+			wp_enqueue_script( 'fgs-live', FGS_URL . 'assets/js/live.js', array(), FGS_VERSION, true );
+			wp_localize_script(
+				'fgs-live',
+				'fgsLive',
+				array(
+					'url'    => rest_url( Stats::ROUTE_NS . '/live' ),
+					'nonce'  => wp_create_nonce( 'wp_rest' ),
+					'locale' => str_replace( '_', '-', get_user_locale() ),
+				)
+			);
+		}
 	}
 
 	/**
@@ -140,6 +153,7 @@ class Admin {
 		return array(
 			'dashboard' => 'Übersicht',
 			'statistik' => 'Statistik',
+			'live'      => 'Live',
 			'firewall'  => 'Firewall',
 			'login'     => 'Anmeldung & 2FA',
 			'htaccess'  => '.htaccess',
@@ -257,6 +271,9 @@ class Admin {
 			case 'statistik':
 				$this->tab_statistik();
 				break;
+			case 'live':
+				$this->tab_live();
+				break;
 			case 'tools':
 				$this->tab_tools();
 				break;
@@ -329,6 +346,13 @@ class Admin {
 		echo '<p><a class="button" href="' . esc_url( $this->url( 'log' ) ) . '">Gesamtes Protokoll</a></p></div>';
 	}
 
+	/**
+	 * Live-Verkehr: Gerüst, die Zeilen holt live.js aus der REST-Route.
+	 */
+	private function tab_live() {
+		echo '<div class="fgso" id="fgso-live"><div class="fgso-kopf"><span class="fgso-live" id="fgsl-status">live, aktualisiert alle 5 Sekunden (nur bei sichtbarem Reiter)</span><span class="fgso-zeitraum" role="group" aria-label="Filter"><button type="button" aria-pressed="true" data-f="alle">Alle</button><button type="button" aria-pressed="false" data-f="angriffe">Angriffe</button><button type="button" aria-pressed="false" data-f="anmeldungen">Anmeldungen</button></span></div>';
+		echo '<div class="fgso-fehler" id="fgsl-fehler" hidden></div><div class="fgso-karte"><div class="fgso-tw"><table class="fgso-t fgsl-t"><thead><tr><th>Zeit</th><th>Ereignis</th><th>Benutzerart</th><th>IP</th><th>Konto</th><th>Ziel</th></tr></thead><tbody id="fgsl-body"></tbody></table></div><p class="fgso-leer" id="fgsl-leer" hidden>Noch keine Ereignisse.</p><p class="fgso-sub"><button type="button" class="button" id="fgsl-pause">Pausieren</button> Die letzten 100 Ereignisse aus dem Protokoll. Normale Seitenaufrufe stehen nicht darin. „Whois“ öffnet eine externe Auskunftsseite.</p></div></div>';
+	}
 	/**
 	 * Statistik: Gerüst, die Zahlen und Grafiken holt statistik.js aus der REST-Route.
 	 */
