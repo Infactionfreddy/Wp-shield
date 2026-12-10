@@ -72,6 +72,7 @@ final class Plugin {
 	 */
 	public function load_components() {
 		Firewall::instance()->register();
+		Klassenregeln::instance()->register();
 		Login_Guard::instance()->register();
 		if ( ! ( defined( 'FGS_DISABLE_2FA' ) && FGS_DISABLE_2FA ) ) {
 			Two_Factor::instance()->register();

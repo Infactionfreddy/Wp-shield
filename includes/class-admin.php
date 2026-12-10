@@ -501,6 +501,7 @@ class Admin {
 			'firewall'  => array(
 				array( 'section', 'Betriebsart' ),
 				array( 'waf_mode', 'select', 'Firewall-Modus', 'Lernmodus protokolliert nur – ideal für die ersten Tage, um Fehlalarme zu finden.', array( 'protect' => 'Schutz (blockieren)', 'learning' => 'Lernmodus (nur protokollieren)', 'off' => 'Aus' ) ),
+				array( 'klassen_mode', 'select', 'Regeln je Benutzerart', 'Steuert den Zugriff von Kunden auf den WordPress-Backend und REST-Schreibanfragen.', array( 'protect' => 'Schutz (blockieren)', 'learning' => 'Lernmodus (nur protokollieren)', 'off' => 'Aus' ) ),
 				array( 'section', 'Regelgruppen' ),
 				array( 'waf_sqli', 'checkbox', 'SQL-Injection' ),
 				array( 'waf_xss', 'checkbox', 'Cross-Site-Scripting (XSS)' ),

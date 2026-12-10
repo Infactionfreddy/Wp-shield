@@ -45,6 +45,8 @@ class Log {
 			'passkey_failed'     => 'Passkey-Prüfung fehlgeschlagen',
 			'waf_block'          => 'Firewall: Anfrage blockiert',
 			'waf_learn'          => 'Firewall (Lernmodus): Treffer',
+			'klasse_learn'       => 'Benutzerart-Regel würde blockieren',
+			'admin_aktion'       => 'Admin-Aktion',
 			'ip_blocked'         => 'IP gesperrt',
 			'ip_unblocked'       => 'IP entsperrt',
 			'rate_limit'         => 'Rate-Limit überschritten',

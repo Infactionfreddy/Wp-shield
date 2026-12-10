@@ -16,7 +16,7 @@ class Stats {
 	const ROUTE_NS = 'fgs/v1';
 	/** Ereignisse je Angriffsart (Reihenfolge = Reihenfolge in der Grafik). */
 	const ARTEN = array(
-		'waf'      => array( 'waf_block', 'waf_learn' ),
+		'waf'      => array( 'waf_block', 'waf_learn', 'klasse_learn' ),
 		'login'    => array( 'login_failed', 'login_lockout', 'login_blocked_user' ),
 		'rate'     => array( 'rate_limit' ),
 		'notfound' => array( 'notfound_flood' ),
@@ -174,7 +174,7 @@ class Stats {
 				$kl = (string) $r['klasse'];
 				$art[ isset( $art[ $kl ] ) ? $kl : 'unbekannt' ] += $c;
 				$kacheln['angriffe'] += $c;
-				if ( 'waf_learn' === $ev ) {
+				if ( in_array( $ev, array( 'waf_learn', 'klasse_learn' ), true ) ) {
 					$kacheln['wuerde_blocken'] += $c;
 				}
 			}

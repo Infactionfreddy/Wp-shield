@@ -2,6 +2,12 @@
 
 Alle relevanten Änderungen an WP Firewall & Anmeldeschutz (bis 1.0.2 „FG Shield“). Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [1.3.0] – 2026-12-10
+
+### Neu
+- Regeln je Benutzerart für Kunden: Backend-Aufrufe und REST-Schreibanfragen zunächst im Lernmodus protokollieren, optional blockieren; WooCommerce Store API bleibt erreichbar.
+- Ausgewählte Admin-Aktionen werden ohne sensible Daten im Protokoll erfasst.
+
 ## [1.2.1] – 2026-12-10
 
 ### Neu

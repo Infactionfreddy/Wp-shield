@@ -32,6 +32,7 @@ class Settings {
 		return array(
 			// Firewall.
 			'waf_mode'                 => 'protect', // off | learning | protect.
+			'klassen_mode'             => 'learning', // off | learning | protect.
 			'waf_sqli'                 => 1,
 			'waf_xss'                  => 1,
 			'waf_lfi'                  => 1,
@@ -163,6 +164,7 @@ class Settings {
 
 		$enums = array(
 			'waf_mode'                  => array( 'off', 'learning', 'protect' ),
+			'klassen_mode'              => array( 'off', 'learning', 'protect' ),
 			'ip_source'                 => array( 'remote_addr', 'x_forwarded_for', 'cf_connecting_ip', 'x_real_ip' ),
 			'xmlrpc_mode'               => array( 'allow', 'no_multicall', 'disable' ),
 			'passkey_user_verification' => array( 'required', 'preferred' ),
