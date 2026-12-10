@@ -914,7 +914,7 @@ class Admin {
 				$more = '<details><summary>Daten</summary><pre class="fgs-pre">' . esc_html( wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) . '</pre></details>';
 			}
 			printf(
-				'<tr class="fgs-sev-row-%1$s"><td class="fgs-nowrap">%2$s</td><td><span class="fgs-badge fgs-badge-%1$s">%3$s</span></td><td><a href="%4$s"><code>%5$s</code></a></td><td>%6$s</td><td>%9$s</td><td>%7$s<br><small class="fgs-uri">%8$s</small>%9$s</td></tr>',
+				'<tr class="fgs-sev-row-%1$s"><td class="fgs-nowrap">%2$s</td><td><span class="fgs-badge fgs-badge-%1$s">%3$s</span></td><td><a href="%4$s"><code>%5$s</code></a></td><td>%6$s</td><td>%10$s</td><td>%7$s<br><small class="fgs-uri">%8$s</small>%9$s</td></tr>',
 				esc_attr( $sev[ (int) $r['severity'] ] ?? 'info' ),
 				esc_html( wp_date( 'd.m.Y H:i:s', (int) $r['created'] ) ),
 				esc_html( isset( $labels[ $r['event'] ] ) ? $labels[ $r['event'] ] : $r['event'] ),
