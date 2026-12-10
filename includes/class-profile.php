@@ -373,6 +373,9 @@ class Profile {
 			update_user_meta( $user->ID, Passkeys::META_ONLY, 1 );
 			Log::add( 'tfa_enabled', 'Anmeldung nur mit Passkey eingeschaltet', array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login ) );
 		} else {
+			if ( get_current_user_id() !== $user->ID && ! current_user_can( 'manage_options' ) ) {
+				wp_send_json_error( array( 'message' => 'Nur Administratoren dürfen die Passkey-Pflicht eines anderen Kontos aufheben.' ), 403 );
+			}
 			delete_user_meta( $user->ID, Passkeys::META_ONLY );
 			Log::add( 'tfa_disabled', 'Anmeldung nur mit Passkey ausgeschaltet', array( 'severity' => Log::WARNING, 'user_id' => $user->ID, 'username' => $user->user_login, 'data' => array( 'by' => get_current_user_id() ) ) );
 		}
