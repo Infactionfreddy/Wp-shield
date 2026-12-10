@@ -556,6 +556,7 @@ class Admin {
 			'tools'     => array(
 				array( 'section', 'Protokoll & Deinstallation' ),
 				array( 'log_retention_days', 'number', 'Protokoll aufbewahren (Tage)' ),
+				array( 'log_ip_shorten_days', 'number', 'IPs im Protokoll nach (Tagen) kürzen, 0 = nie (Datenschutz: 7 empfohlen; aktive Sperren behalten die volle IP)' ),
 				array( 'delete_data_on_uninstall', 'checkbox', 'Beim Löschen des Plugins alle Daten entfernen (inkl. 2FA-Einstellungen und Passkeys der Benutzer)' ),
 			),
 		);

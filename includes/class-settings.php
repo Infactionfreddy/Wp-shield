@@ -82,7 +82,8 @@ class Settings {
 			'htaccess_email'           => 1,
 			'htaccess_hardening'       => 0,
 			// Protokoll.
-			'log_retention_days'       => 90,
+			'log_retention_days'       => 30,
+			'log_ip_shorten_days'      => 7, // 0 = IPs im Protokoll nie kürzen.
 			'delete_data_on_uninstall' => 0,
 		);
 	}
@@ -177,6 +178,7 @@ class Settings {
 			'password_min_length'  => array( 0, 64 ),
 			'tfa_remember_days'    => array( 0, 90 ),
 			'log_retention_days'   => array( 1, 3650 ),
+			'log_ip_shorten_days'  => array( 0, 3650 ),
 		);
 		$textareas = array( 'waf_disabled_rules', 'waf_allow_paths', 'ip_allowlist', 'trusted_proxies', 'login_block_usernames' );
 

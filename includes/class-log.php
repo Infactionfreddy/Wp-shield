@@ -231,11 +231,41 @@ class Log {
 	 */
 	public static function prune() {
 		global $wpdb;
-		$days  = (int) Settings::get( 'log_retention_days', 90 );
+		// Einmalig: der alte Standard 90 Tage wird auf den neuen Standard 30 gesetzt (Datenschutz, Dezember 2026).
+		if ( ! get_option( 'fgs_retention_30' ) ) {
+			update_option( 'fgs_retention_30', 1, false );
+			if ( 90 === (int) Settings::get( 'log_retention_days' ) ) {
+				Settings::update( array( 'log_retention_days' => 30 ) );
+			}
+		}
+		$days  = (int) Settings::get( 'log_retention_days', 30 );
 		$table = $wpdb->prefix . 'fgs_log';
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created < %d", time() - $days * DAY_IN_SECONDS ) );
 		self::enforce_cap();
+		self::shorten_ips( (int) Settings::get( 'log_ip_shorten_days', 7 ) );
+	}
+	/**
+	 * IPs älterer Einträge kürzen (203.0.113.x). Die Zeile bleibt für Zählungen erhalten.
+	 *
+	 * @param int $days Alter in Tagen; 0 = nichts tun.
+	 * @param int $max  Höchstzahl verschiedener IPs je Lauf.
+	 * @return int Anzahl gekürzter IPs.
+	 */
+	public static function shorten_ips( $days, $max = 2000 ) {
+		global $wpdb;
+		if ( $days < 1 ) {
+			return 0;
+		}
+		$table = $wpdb->prefix . 'fgs_log';
+		$cut   = time() - $days * DAY_IN_SECONDS;
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$ips = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT ip FROM {$table} WHERE created < %d AND ip <> '' AND ip NOT LIKE %s AND ip NOT LIKE %s LIMIT %d", $cut, '%.x', '%:x', $max ) );
+		foreach ( (array) $ips as $ip ) {
+			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET ip = %s WHERE ip = %s AND created < %d", Stats::mask_ip( $ip ), $ip, $cut ) );
+		}
+		// phpcs:enable
+		return count( (array) $ips );
 	}
 
 	/**
