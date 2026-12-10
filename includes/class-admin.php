@@ -154,6 +154,7 @@ class Admin {
 			'dashboard' => 'Übersicht',
 			'statistik' => 'Statistik',
 			'live'      => 'Live',
+			'schutz'    => 'Anmeldeschutz',
 			'firewall'  => 'Firewall',
 			'login'     => 'Anmeldung & 2FA',
 			'htaccess'  => '.htaccess',
@@ -273,6 +274,11 @@ class Admin {
 				break;
 			case 'live':
 				$this->tab_live();
+				break;
+			case 'schutz':
+				wp_enqueue_style( 'fgs-optik', FGS_URL . 'assets/css/optik.css', array(), FGS_VERSION );
+				$z = isset( $_GET['z'] ) ? absint( $_GET['z'] ) : 168; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				Anmeldeschutz::render( in_array( $z, Anmeldeschutz::ZEITRAEUME, true ) ? $z : 168, $this->tfa_coverage(), $this->url( 'schutz' ) );
 				break;
 			case 'tools':
 				$this->tab_tools();

@@ -36,3 +36,6 @@
 .fgsl-t tr.s3 td:first-child{box-shadow:inset 3px 0 var(--crit)}.fgsl-t tr.s2 td:first-child{box-shadow:inset 3px 0 var(--warn)}
 .fgsl-p{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .fgsl-t{width:100%}.fgso-tw:has(.fgsl-t){max-height:68vh;overflow:auto}.fgsl-t thead th{position:sticky;top:0;background:#fff;z-index:1}
+/* Anmeldeschutz */
+a.fgso-zl{padding:6px 14px;color:#50575e;text-decoration:none}a.fgso-zl[aria-pressed=true]{background:var(--acc,#2271b1);color:#fff}
+.fgso-rk small{color:var(--ink2)}.fgsa-ok{color:#007017}.fgsa-warn{color:#8a5a00}
